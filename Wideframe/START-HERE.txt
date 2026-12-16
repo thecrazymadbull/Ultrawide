@@ -9,7 +9,7 @@ INSTALL ON WINDOWS
    Microsoft Edge uses edge://extensions and the same Load unpacked workflow.
 
 FIRST VIDEO
-Choose Auto and enable Wideframe. Enter fullscreen with the site's own
+Choose Remove bars only (Auto) and enable Wideframe. Enter fullscreen with the site's own
 player if you want to fill the monitor. In windowed playback, framing
 targets the video element. Wideframe chooses the largest visible player,
 giving priority to playback. A cross-site embed remembers its own host.
@@ -17,10 +17,13 @@ The settings are remembered per video host. Alt+Shift+Z toggles the
 original picture in the focused player frame. Reset site restores defaults.
 
 FRAME
-Auto fills the player immediately and looks for symmetric near-black bars
+Auto keeps the full picture and looks for symmetric near-black bars
 encoded into the picture. It waits for three consistent samples before
 changing the crop. Very dark scenes retain the last confirmed crop.
-Fill crops to the player. Fit shows the complete image. Stretch changes
+Fill screen detects bars and also crops the picture to fit the player.
+In fullscreen, move your pointer to reveal the framing menu at the upper right.
+Choose Original, Remove bars only or Fill screen. Choosing a framing mode
+from this menu returns manual zoom and pan to their neutral settings. Fit shows the complete image. Stretch changes
 both proportions. Elastic distributes extra width toward the edges when
 the player is wider than the picture. Ratio crops to a chosen aspect.
 Zoom increases magnification. Pan moves the crop where image remains
@@ -50,7 +53,7 @@ profile with extension settings sync enabled on both computers.
 
 PLAYER COMPATIBILITY
 Protected and cross-origin streams can restrict frame sampling. Auto then
-uses ordinary fill, Elastic uses ordinary stretch, and ambience uses a
+preserves the full frame, Elastic uses ordinary stretch, and ambience uses a
 fixed color. Try Fill plus Zoom and Pan to remove bars manually. Motion
 smoothing requires readable frames. Page layout can affect individual
 players. Browser-internal pages and the Chrome Web Store block extensions.

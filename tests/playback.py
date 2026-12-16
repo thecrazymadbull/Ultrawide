@@ -1,5 +1,4 @@
-"""Test Wideframe against the visible pixels of a letterboxed video."""
-
+"""Exercise framing with real Chromium playback and screenshots."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
@@ -11,81 +10,84 @@ from time import monotonic, sleep
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-
 ROOT = Path(__file__).resolve().parents[1]
-EXTENSION = ROOT / "Wideframe"
 
 
-def orange(rgb):
-    red, green, blue = rgb
-    return red > 170 and green > 70 and blue < 70
-
-
-def black(rgb):
-    return max(rgb) < 35
-
-
-def wait_for_pixel(video, point, expected, description):
+def check_pixels(video, expected, description):
     deadline = monotonic() + 12
     while True:
         with Image.open(BytesIO(video.screenshot())) as image:
-            color = image.convert("RGB").getpixel(point)
-
-        if expected(color):
+            frame = image.convert("RGB")
+            actual = {point: frame.getpixel(point) for point in expected}
+        if all(max(abs(a-b) for a, b in zip(actual[p], rgb)) <= 40
+               for p, rgb in expected.items()):
             return
-
         if monotonic() >= deadline:
-            crop = video.evaluate(
-                "v => getComputedStyle(v).getPropertyValue('object-view-box')"
-            )
-            raise AssertionError(
-                f"{description}. Pixel {point} was RGB {color}. "
-                f"Browser reported crop: {crop!r}"
-            )
-
+            crop = video.evaluate("v => getComputedStyle(v).getPropertyValue('object-view-box')")
+            raise AssertionError(f"{description}: {actual}; crop={crop!r}")
         sleep(0.2)
+
+
+def exercise(context, url):
+    page = context.new_page()
+    page.goto(url)
+    page.bring_to_front()
+    video = page.locator("video")
+    black, orange = (0, 0, 0), (255, 165, 0)
+    # The movie is wider than the player even after trimming its encoded bars.
+    # y=24 should show the movie; y=4 should keep the small residual margin.
+    before = {(320, 135): orange, (320, 24): black}
+    after = {(320, 24): orange, (320, 4): black}
+    check_pixels(video, before, "original letterbox")
+    page.keyboard.press("Alt+Shift+KeyZ")
+    check_pixels(video, after, "remove only encoded bars")
+    page.reload()
+    check_pixels(video, after, "remember Auto after reload")
+    page.keyboard.press("Alt+Shift+KeyZ")
+    check_pixels(video, before, "restore original framing")
+
+    page.goto(url + "?corners")
+    markers = {(100, 15): (255, 0, 0), (540, 15): (0, 255, 0),
+               (100, 255): (0, 0, 255), (540, 255): (255, 255, 0)}
+    check_pixels(video, markers, "original four corner markers")
+    page.keyboard.press("Alt+Shift+KeyZ")
+    page.wait_for_function("document.querySelector('video').style.objectFit === 'contain'")
+    # Observe multiple detector cycles, including the three-sample decision.
+    for _ in range(5):
+        check_pixels(video, markers, "Auto must preserve four corners")
+        page.wait_for_timeout(600)
+
+    page.get_by_role("button", name="Fullscreen").click()
+    menu = page.get_by_role("combobox", name="Wideframe framing")
+    menu.select_option("fill")
+    page.evaluate("document.exitFullscreen()")
+    check_pixels(video, {(100, 15): (128, 128, 128), (320, 135): (128, 128, 128)},
+                 "explicit Fill crops the markers")
+    page.get_by_role("button", name="Fullscreen").click()
+    menu.select_option("original")
+    page.evaluate("document.exitFullscreen()")
+    check_pixels(video, markers, "fullscreen Original restores corners")
+    page.get_by_role("button", name="Fullscreen").click()
+    menu.select_option("auto")
+    page.evaluate("document.exitFullscreen()")
+    check_pixels(video, markers, "fullscreen Remove bars only preserves corners")
+    print("PASS: letterbox, aspect ratio, reload, shortcut, four corners, fullscreen modes")
 
 
 def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT / "tests"))
-
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
-
         try:
-            with TemporaryDirectory() as profile, sync_playwright() as playwright:
-                context = playwright.chromium.launch_persistent_context(
-                    profile,
-                    channel="chromium",
-                    headless=True,
-                    args=[
-                        f"--disable-extensions-except={EXTENSION}",
-                        f"--load-extension={EXTENSION}",
-                    ],
+            with TemporaryDirectory() as profile, sync_playwright() as pw:
+                extension = ROOT / "Wideframe"
+                context = pw.chromium.launch_persistent_context(
+                    profile, channel="chromium", headless=True,
+                    args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}"],
                 )
-
                 try:
-                    page = context.new_page()
-                    page.goto(f"http://127.0.0.1:{server.server_port}/player.html")
-                    page.bring_to_front()
-                    video = page.locator("video")
-
-                    wait_for_pixel(video, (320, 135), orange, "Expected visible video")
-                    wait_for_pixel(video, (320, 12), black, "Expected original top bar")
-
-                    page.keyboard.press("Alt+Shift+KeyZ")
-                    wait_for_pixel(video, (320, 12), orange, "Auto did not remove the top bar")
-
-                    page.reload()
-                    wait_for_pixel(video, (320, 135), orange, "Video did not reload")
-                    wait_for_pixel(video, (320, 12), orange, "Auto did not resume after reload")
-
-                    page.keyboard.press("Alt+Shift+KeyZ")
-                    wait_for_pixel(video, (320, 12), black, "Original top bar did not return")
-                    wait_for_pixel(video, (320, 135), orange, "Video disappeared after reset")
-
-                    print("PASS: playback, automatic crop, saved settings, and original framing")
+                    exercise(context, f"http://127.0.0.1:{server.server_port}/player.html")
                 finally:
                     context.close()
         finally:

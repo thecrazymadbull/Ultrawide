@@ -30,7 +30,7 @@ function framing(v,w,h,s,bars) {
   const vw=v.videoWidth,vh=v.videoHeight;
   let cw=vw*(1-2*bars.x),ch=vh*(1-2*bars.y);
   const baseW=cw,baseH=ch;
-  if(['fill','auto','ratio'].includes(s.mode)){
+  if(['fill','ratio'].includes(s.mode)){
     const r=s.mode==='ratio'?s.ratio:w/h;
     cw=Math.min(cw,ch*r);ch=Math.min(ch,cw/r);
   }
