@@ -71,6 +71,51 @@ def exercise(context, url):
     menu.select_option("auto")
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, markers, "fullscreen Remove bars only preserves corners")
+    page.get_by_role("button", name="Fullscreen").click()
+    page.evaluate("""() => {
+      window.frameTransitions = [];
+      const watch = () => {
+        for (const anim of document.getAnimations()) {
+          const el = anim.effect?.target;
+          if (el?.tagName === 'CANVAS' && anim.effect.getKeyframes().some(k => k.opacity === '0'))
+            window.frameTransitions.push(anim.effect.getTiming().duration);
+        }
+        if (!window.frameTransitions.length && performance.now() < window.watchUntil) requestAnimationFrame(watch);
+      };
+      window.watchUntil = performance.now() + 10000;
+      requestAnimationFrame(watch);
+    }""")
+    page.get_by_role("button", name="Elastic stretch", exact=True).click()
+    page.wait_for_function("window.frameTransitions.some(ms => ms >= 200)")
+    strength = page.get_by_role("slider", name="Elastic strength")
+    assert strength.is_visible()
+    page.evaluate("document.exitFullscreen()")
+    red, gray = (255, 0, 0), (128, 128, 128)
+    check_pixels(video, {(64, 12): red}, "elastic stretches the outer marker")
+    page.get_by_role("button", name="Fullscreen").click()
+    strength.focus()
+    strength.press("Home")
+    page.evaluate("document.exitFullscreen()")
+    check_pixels(video, {(64, 12): gray}, "zero elastic strength uses even stretch")
+
+    page.get_by_role("button", name="Fullscreen").click()
+    page.get_by_role("button", name="Custom framing", exact=True).click()
+    zoom = page.get_by_role("slider", name="Zoom", exact=True)
+    zoom.focus()
+    zoom.press("End")
+    pan = page.get_by_role("slider", name="Horizontal pan")
+    pan.focus()
+    pan.press("End")
+    page.evaluate("document.exitFullscreen()")
+    check_pixels(video, {(100, 15): gray}, "custom zoom crops the markers")
+    page.reload()
+    page.get_by_role("button", name="Fullscreen").click()
+    assert menu.input_value() == "custom"
+    assert zoom.input_value() == "300"
+    assert pan.input_value() == "100"
+    page.get_by_role("button", name="Zoom to fill", exact=True).click()
+    page.evaluate("document.exitFullscreen()")
+    check_pixels(video, {(100, 15): gray}, "Zoom to fill exits custom framing")
     print("PASS: letterbox, aspect ratio, reload, shortcut, four corners, fullscreen modes")
 
 

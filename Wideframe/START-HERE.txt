@@ -1,4 +1,4 @@
-WIDEFRAME | Personal ultrawide video controls
+WIDEFRAME 1.3.0 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -22,8 +22,12 @@ encoded into the picture. It waits for three consistent samples before
 changing the crop. Very dark scenes retain the last confirmed crop.
 Fill screen detects bars and also crops the picture to fit the player.
 In fullscreen, move your pointer to reveal the framing menu at the upper right.
-Choose Original, Remove bars only or Fill screen. Choosing a framing mode
-from this menu returns manual zoom and pan to their neutral settings. Fit shows the complete image. Stretch changes
+Zoom to fill covers the whole player by cropping. Elastic stretch has an
+adjustable edge-strength slider. Custom framing opens manual zoom (100-300%)
+and horizontal/vertical pan. Zoom in to create room to pan.
+Adjust framing also works with the other active modes. Original restores
+the site's picture. Choosing Zoom to fill, Fit or Remove bars only resets
+zoom and pan. Site settings save when you finish dragging a slider. Fit shows the complete image. Stretch changes
 both proportions. Elastic distributes extra width toward the edges when
 the player is wider than the picture. Ratio crops to a chosen aspect.
 Zoom increases magnification. Pan moves the crop where image remains
@@ -38,10 +42,10 @@ and outputs intermediate images on the browser's animation clock. It adds
 roughly one source-frame delay. Fast cuts can show ghosting. The fallback
 uses frame blending if WebGL is unavailable. Effects render at up to 1080p
 source resolution. Turn smoothing off for minimum latency.
-Elastic and motion use a separate rendering surface. For native player
-controls, hovering shows the original video surface with basic framing.
-Native video-element fullscreen supports basic framing. Player-container
-fullscreen can display the advanced rendering surface.
+Elastic and motion use a separate rendering surface. On native players,
+the lower control strip stays accessible when hovering. Framing changes
+crossfade over 320 milliseconds. System reduced-motion preferences skip
+the animation. The fullscreen panel displays the installed version.
 
 PROFILES AND SYNC
 Cinema, Sport, Animation and Natural are starting points. Adjust the

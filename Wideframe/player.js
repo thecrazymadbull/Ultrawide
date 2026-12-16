@@ -2,6 +2,7 @@
   const site='site:'+location.hostname;
   let s={...defaults},v=null,restores=new Map(),surface,svg,sharpNode,toneNode;
   let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
+  let lastRect, cancelTransition;
   let lastSample=0,dirty=false,lastChoice=0;
   const probe=document.createElement('canvas');probe.width=120;probe.height=68;
   const pixels=probe.getContext('2d',{willReadFrequently:true});
@@ -11,6 +12,7 @@
     if(v.style.getPropertyValue(key)!==val||v.style.getPropertyPriority(key)!=='important')v.style.setProperty(key,val,'important');
   }
   function clear(){
+    lastRect=null;
     surface?.stop();surface=null;svg?.remove();svg=null;
     if(v)for(const [k,[val,p]] of restores)val?v.style.setProperty(k,val,p):v.style.removeProperty(k);
     restores.clear();bars={x:0,y:0};candidate='';votes=0;blocked=false;lastSample=0;probe.width=120;
@@ -76,6 +78,7 @@
     const processing=detect||s.glow||s.mode==='elastic'||s.smooth;
     if(processing&&performance.now()-lastSample>450){sample();lastSample=performance.now();}
     const rect=framing(v,r.width,r.height,s,detect&&!blocked?bars:{x:0,y:0});
+    lastRect=rect;
     const pct=(a,b)=>Math.max(0,100*a/b)+'%';
     const inset=[pct(rect.y,v.videoHeight),pct(v.videoWidth-rect.w-rect.x,v.videoWidth),pct(v.videoHeight-rect.h-rect.y,v.videoHeight),pct(rect.x,v.videoWidth)];
     styled('object-view-box','inset('+inset.join(' ')+')');
@@ -83,65 +86,141 @@
     styled('object-position','center');const grade=filter();styled('filter',grade);
     styled('box-shadow',s.glow?'0 0 '+(12+s.glow*.8)+'px '+s.glow*.18+'px rgba('+tint+','+s.glow/100+')':'none');
     const wantsSurface=s.mode==='elastic'||s.smooth;
-    const canDraw=!blocked&&!v.mediaKeys&&document.fullscreenElement!==v&&v.requestVideoFrameCallback;
+    const canDraw=!blocked&&!v.mediaKeys&&v.requestVideoFrameCallback;
     if(wantsSurface&&canDraw){
       if(!surface){surface=new FrameSurface(v);surface.start();}
+      const canvas=surface.canvas;
+      if(document.fullscreenElement===v&&!canvas.matches(':popover-open')){
+        canvas.popover='manual';canvas.style.inset='auto';
+        canvas.showPopover();
+        if(switcher?.matches(':popover-open')){switcher.hidePopover();switcher.showPopover();}
+      }else if(document.fullscreenElement!==v&&canvas.matches(':popover-open')){
+        canvas.hidePopover();canvas.removeAttribute('popover');
+      }
       surface.rect=rect;surface.s=s;surface.canvas.style.filter=grade;
       surface.canvas.style.zIndex=getComputedStyle(v).zIndex;
       // Keep built-in controls accessible while the pointer is over a native player.
-      surface.canvas.hidden=v.controls&&v.matches(':hover');
+      surface.canvas.style.clipPath=v.controls&&v.matches(':hover')?'inset(0 0 48px 0)':'none';
     }else if(surface){surface.stop();surface=null;}
-    status=blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Encoded bars detected and cropped':'Full picture · scanning for encoded bars'):'Framing active';
+    status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Encoded bars detected and cropped':'Full picture · scanning for encoded bars'):'Framing active';
+    if(framingPanel){
+      const note=framingPanel.querySelector('small');
+      const text=s.mode==='elastic'&&!canDraw?'Uniform stretch active. This player limits elastic rendering.':'';
+      if(note.textContent!==text)note.textContent=text;
+    }
   }
-  let switcher=null,menu=null,hideTimer;
+  let switcher=null,menu=null,hideTimer,framingPanel=null;
   function syncMenu(){
     if(!menu)return;
-    const mode=s.enabled?s.mode:'original';
-    menu.value=['original','auto','fill'].includes(mode)?mode:'custom';
+    if(!s.enabled)framingPanel.querySelector('small').textContent='';
+    menu.value=s.enabled?s.mode:'original';
+    for(const button of framingPanel.querySelectorAll('button[data-mode]')){
+      button.setAttribute('aria-pressed',String(button.dataset.mode===menu.value));
+    }
+    for(const input of framingPanel.querySelectorAll('input')){
+      const key=input.name;
+      input.value=s[key];
+      input.parentElement.querySelector('output').value=input.value+'%';
+      input.parentElement.hidden=key==='elastic'&&menu.value!=='elastic';
+    }
+    const ratio=framingPanel.querySelector('details select');
+    ratio.value=s.ratio;
+    ratio.parentElement.hidden=menu.value!=='ratio';
+    framingPanel.querySelector('details').hidden=!s.enabled;
   }
   function reveal(){
     if(!switcher)return;
-    switcher.style.opacity='1';
-    switcher.style.pointerEvents='auto';
+    switcher.style.opacity='1';switcher.style.pointerEvents='auto';
     clearTimeout(hideTimer);
     hideTimer=setTimeout(()=>{
       if(!switcher||switcher.matches(':hover')||switcher.shadowRoot.activeElement)return;
       switcher.style.opacity='0';switcher.style.pointerEvents='none';
     },2500);
   }
+  function saveFraming(changes){
+    write({...s,...changes}).catch(()=>{status='Could not save site settings';});
+  }
   function fullscreenControls(){
     document.removeEventListener('pointermove',reveal,true);
-    clearTimeout(hideTimer);switcher?.remove();switcher=null;menu=null;
+    clearTimeout(hideTimer);switcher?.remove();switcher=null;menu=null;framingPanel=null;
     const fs=document.fullscreenElement;
     if(!fs||!(fs.matches('video')||fs.querySelector('video')))return;
     switcher=document.createElement('div');
     switcher.setAttribute('popover','manual');
     switcher.style.cssText='position:fixed!important;inset:16px 16px auto auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;z-index:2147483647;color-scheme:dark';
     const ui=switcher.attachShadow({mode:'open'});
+    const style=document.createElement('style');
+    style.textContent=`
+      :host{color-scheme:dark} section{width:214px;max-height:85vh;overflow:auto;box-sizing:border-box;padding:8px;border:1px solid #54665b;border-radius:9px;background:#19241ff5;color:#e7f5ec;font:13px system-ui}
+      header{font-weight:650;margin:2px 2px 8px}header span{font-size:11px;color:#a7bcae} .modes{display:grid;gap:4px;margin-bottom:6px}button{font:600 13px system-ui;text-align:left;border:1px solid #536c5d;background:#21342a;color:#edfff3;border-radius:5px;padding:6px 8px;cursor:pointer}button[aria-pressed=true]{background:#a3e7b9;color:#122218}button:hover{border-color:#a3e7b9}
+      select{font:600 13px system-ui;color:inherit;background:#24342b;padding:6px;border:1px solid #63786b;border-radius:5px;width:100%;cursor:pointer}
+      summary{cursor:pointer;padding:7px 2px 1px}label{display:block;margin:9px 3px 3px}output{float:right;color:#adf1c5}input{width:100%;margin:5px 0;accent-color:#8ce1ae}small{display:block;margin:7px 2px 0;color:#f3d698}small:empty,[hidden]{display:none}
+    `;
+    ui.append(style);
+    framingPanel=document.createElement('section');ui.append(framingPanel);
     menu=document.createElement('select');
     menu.setAttribute('aria-label','Wideframe framing');
-    menu.style.cssText='font:600 13px system-ui;background:#19241f;color:#e2f6e8;border:1px solid #708579;border-radius:8px;padding:8px;cursor:pointer';
-    for(const [value,label] of [['original','Original'],['auto','Remove bars only'],['fill','Fill screen'],['custom','Custom framing']]){
-      const option=new Option(label,value);option.disabled=value==='custom';menu.add(option);
+    for(const [value,label] of [['original','Original'],['auto','Remove bars only'],['fill','Zoom to fill'],['elastic','Elastic stretch'],['custom','Custom framing'],['stretch','Uniform stretch'],['fit','Fit entire picture'],['ratio','Crop to aspect ratio']]){
+      menu.add(new Option(label,value));
     }
+    const title=document.createElement('header');
+    title.textContent='Wideframe ';
+    const version=document.createElement('span');version.textContent=chrome.runtime.getManifest().version;
+    title.append(version);framingPanel.append(title);
+    const quick=document.createElement('div');quick.className='modes';
+    for(const [value,label] of [['fill','Zoom to fill'],['elastic','Elastic stretch'],['custom','Custom framing']]){
+      const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.mode=value;
+      button.onclick=()=>{menu.value=value;menu.onchange();};quick.append(button);
+    }
+    framingPanel.append(quick,menu);
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');summary.textContent='Adjust framing';
+    details.append(summary);framingPanel.append(details);
+    const ratioLabel=document.createElement('label');ratioLabel.textContent='Aspect ratio';
+    const ratio=document.createElement('select');ratio.setAttribute('aria-label','Aspect ratio');
+    for(const [n,name] of [[1.333333,'4:3'],[1.6,'16:10'],[1.777778,'16:9'],[1.85,'1.85:1'],[2.333333,'21:9'],[2.39,'Cinema 2.39:1'],[3.555556,'32:9']])ratio.add(new Option(name,n));
+    ratioLabel.append(ratio);details.append(ratioLabel);
+    ratio.onchange=()=>saveFraming({ratio:Number(ratio.value)});
+    for(const [key,title,min,max] of [['zoom','Zoom',100,300],['x','Horizontal pan',-100,100],['y','Vertical pan',-100,100],['elastic','Elastic strength',0,100]]){
+      const label=document.createElement('label');label.textContent=title;
+      const input=document.createElement('input'),out=document.createElement('output');
+      input.type='range';input.name=key;input.setAttribute('aria-label',title);input.min=min;input.max=max;
+      label.append(out,input);details.append(label);
+      input.oninput=()=>{
+        s={...s,[key]:Number(input.value)};
+        out.value=input.value+'%';update();
+      };
+      input.onchange=()=>saveFraming({[key]:Number(input.value)});
+    }
+    const note=document.createElement('small');note.setAttribute('role','status');framingPanel.append(note);
     menu.onchange=()=>{
       const value=menu.value;
-      const next=value==='original'?{...s,enabled:false}:{...s,enabled:true,mode:value,zoom:100,x:0,y:0};
-      write(next).catch(()=>{status='Could not save site settings';});
+      details.open=['custom','elastic','ratio'].includes(value);
+      const next=value==='original'?{enabled:false}:{enabled:true,mode:value};
+      if(['fill','auto','fit'].includes(value))Object.assign(next,{zoom:100,x:0,y:0});
+      saveFraming(next);
     };
-    menu.onfocus=reveal;menu.onblur=reveal;menu.onpointerleave=reveal;
-    for(const event of ['click','pointerdown','pointerup'])menu.addEventListener(event,e=>e.stopPropagation());
-    ui.append(menu);(fs.matches('video')?document.body:fs).append(switcher);
-    switcher.showPopover();syncMenu();reveal();
+    for(const event of ['click','pointerdown','pointerup'])framingPanel.addEventListener(event,e=>e.stopPropagation());
+    framingPanel.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();});
+    framingPanel.addEventListener('focusin',reveal);framingPanel.addEventListener('focusout',reveal);
+    framingPanel.addEventListener('pointerleave',reveal);
+    (fs.matches('video')?document.body:fs).append(switcher);
+    switcher.showPopover();details.open=s.enabled&&['custom','elastic','ratio'].includes(s.mode);syncMenu();reveal();
     document.addEventListener('pointermove',reveal,true);
   }
   function apply(next){
     clear();s={...defaults,...next};status=s.enabled?'Looking for video':'Original picture';syncMenu();update(true);
   }
   const ready=chrome.storage.sync.get(site).then(data=>{if(!dirty)apply(data[site]||{});});
-  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='sync'&&changes[site])apply(changes[site].newValue||{});});
+  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='sync'&&changes[site]){const next={...defaults,...changes[site].newValue};if(Object.keys(defaults).some(k=>s[k]!==next[k]))apply(next);}});
   async function write(next){
-    dirty=true;apply(next);await chrome.storage.sync.set({[site]:s});
+    dirty=true;
+    if(s.enabled!==next.enabled || s.mode!==next.mode){
+      cancelTransition?.();
+      const target=v?.isConnected?v:choose()?.video;
+      cancelTransition=animateFraming(target,surface?.canvas,lastRect);
+    }
+    apply(next);await chrome.storage.sync.set({[site]:s});
   }
   globalThis.wideframeInfo=()=>{
     const hit=choose();return hit?{score:hit.score,site:location.hostname||'Local file',settings:s,status}:null;

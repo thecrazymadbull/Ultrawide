@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let s={...defaults},tabId,frameId,profiles={},queue=Promise.resolve(),pending=null,timer,noticeUntil=0;
 const ranges=[
- ['geometry','zoom','Zoom',100,300,'%'],['geometry','x','Pan horizontally',-100,100,'%'],['geometry','y','Pan vertically',-100,100,'%'],
+ ['geometry','elastic','Elastic strength',0,100,'%'],['geometry','zoom','Zoom',100,300,'%'],['geometry','x','Pan horizontally',-100,100,'%'],['geometry','y','Pan vertically',-100,100,'%'],
  ['grading','brightness','Brightness',50,150,'%'],['grading','contrast','Contrast',50,150,'%'],['grading','vibrance','Color intensity',-70,100,'%'],['grading','highlights','Highlight lift',0,100,'%'],['grading','sharp','Sharpness',0,100,'%'],['grading','glow','Ambient light',0,100,'%']
 ];
 function notice(message){$('status').textContent=message;noticeUntil=Date.now()+2500;}
@@ -9,6 +9,7 @@ function display(){
   for(const [_,key,,,,unit] of ranges){$(key).value=s[key];$(key+'Value').value=s[key]+unit;}
   for(const key of ['mode','ratio'])$(key).value=s[key];
   for(const key of ['enabled','smooth'])$(key).checked=s[key];
+  $('elastic').closest('label').hidden=s.mode!=='elastic';
   $('ratioBox').hidden=s.mode!=='ratio';
 }
 function send(settings){

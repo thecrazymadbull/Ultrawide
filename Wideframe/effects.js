@@ -82,7 +82,8 @@ class FrameSurface {
         const x=box.x*f.width/v.videoWidth,y=box.y*f.height/v.videoHeight,sw=box.w*f.width/v.videoWidth,sh=box.h*f.height/v.videoHeight;
         const dx=(w-dw)/2,dy=(h-dh)/2;
         if(this.s.mode!=='elastic'||dw/dh<=box.w/box.h){ctx.drawImage(f,x,y,sw,sh,dx,dy,dw,dh);return;}
-        const central=box.w/box.h/(dw/dh);
+        const strength=this.s.elastic/100;
+        const central=1-strength*(1-box.w/box.h/(dw/dh));
         const curve=u=>{const a=2*u-1;return (1+central*a+(1-central)*a*a*a)/2;};
         for(let i=0;i<64;i++){
           const left=Math.round(dw*curve(i/64)),right=Math.round(dw*curve((i+1)/64));
