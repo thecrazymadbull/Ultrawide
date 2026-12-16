@@ -165,6 +165,38 @@ def exercise(context, url):
     print("PASS: letterbox, aspect ratio, reload, shortcut, four corners, fullscreen modes")
 
 
+def test_x_viewer(context):
+    # Local fixture on an intercepted X URL. No account or remote requests.
+    page = context.new_page()
+    markup = """<style>body{margin:0}video{width:400px;height:225px}
+      #viewer{position:fixed;inset:0;background:black;display:grid;place-items:center}</style>
+      <video id="feed"></video><div id="viewer" role="dialog"></div>"""
+    page.route("https://x.com/wideframe-fixture", lambda route: route.fulfill(
+        content_type="text/html", body=markup))
+    page.route("https://x.com/test.webm", lambda route: route.fulfill(
+        content_type="video/webm", path=str(ROOT / "tests" / "corners.webm")))
+    page.goto("https://x.com/wideframe-fixture")
+    page.evaluate("""() => {
+      const v=document.createElement('video'); v.muted=true; v.loop=true;
+      v.id='expanded'; v.src='/test.webm'; document.querySelector('#viewer').append(v);
+      return v.play();
+    }""")
+    button = page.get_by_role("button", name="Elastic stretch", exact=True)
+    button.click()
+    page.wait_for_function("document.querySelector('#expanded').style.objectFit === 'fill'")
+    assert page.locator("#feed").evaluate("v=>v.style.objectFit")== ""
+    assert button.evaluate("b => getComputedStyle(b).backgroundColor") == "rgb(200, 201, 203)"
+    # React-style replacement while the viewport-sized viewer is still open.
+    page.evaluate("""() => {
+      const old=document.querySelector('#expanded'), next=old.cloneNode();
+      next.muted=true;old.replaceWith(next);return next.play();
+    }""")
+    page.wait_for_function("document.querySelector('#expanded').style.objectFit === 'fill'")
+    page.evaluate("document.querySelector('#viewer').remove()")
+    button.wait_for(state="detached")
+    page.close()
+
+
 def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT / "tests"))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -178,6 +210,7 @@ def main():
                     args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}"],
                 )
                 try:
+                    test_x_viewer(context)
                     exercise(context, f"http://127.0.0.1:{server.server_port}/player.html")
                 finally:
                     context.close()
