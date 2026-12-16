@@ -65,7 +65,7 @@ class FrameSurface {
     const draw=(now)=>{
       this.raf=requestAnimationFrame(draw);
       if(!this.rect||!this.count)return;
-      const v=this.v,r=v.getBoundingClientRect(),c=this.canvas,ctx=this.ctx;
+      const v=this.v,r=this.displayBounds||v.getBoundingClientRect(),c=this.canvas,ctx=this.ctx;
       // Fixed coordinates are relative to the nearest transformed containing block.
       c.style.left='0px';c.style.top='0px';
       const origin=c.getBoundingClientRect();
@@ -77,11 +77,11 @@ class FrameSurface {
       const t=this.s.smooth&&!v.paused&&this.count>1?Math.min(1,Math.max(0,(now-this.last)/this.period)):1;
       ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
       const stretch=['elastic','stretch'].includes(this.s.mode);
-      const shape=this.shapeAt ? this.shapeAt() : frameShape(this.rect,w,h,stretch?'fill':'contain',this.s.mode==='elastic'?this.s.elastic:0);
+      const shape=this.shapeAt ? this.shapeAt(now) : frameShape(this.rect,w,h,stretch?'fill':'contain',this.s.mode==='elastic'?this.s.elastic:0);
       const box=shape,dw=shape.dw*w,dh=shape.dh*h;
       const render=(f)=>{
         const x=box.x*f.width/v.videoWidth,y=box.y*f.height/v.videoHeight,sw=box.w*f.width/v.videoWidth,sh=box.h*f.height/v.videoHeight;
-        const dx=(w-dw)/2,dy=(h-dh)/2;
+        const dx=(w-dw)/2+(shape.offsetX||0)*w,dy=(h-dh)/2+(shape.offsetY||0)*h;
         if(shape.warp<0.000001){ctx.drawImage(f,x,y,sw,sh,dx,dy,dw,dh);return;}
         const central=1-shape.warp/shape.dw;
         const curve=u=>{const a=2*u-1;return (1+central*a+(1-central)*a*a*a)/2;};

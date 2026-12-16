@@ -98,6 +98,12 @@ def exercise(context, url):
     page.wait_for_function("!document.querySelector('canvas[data-wideframe-morph]')")
     check_pixels(video, markers, "normal before morph")
     page.evaluate("""() => {
+      // Reproduce a site where enabling framing resizes the element itself.
+      const box=document.querySelector('#player');
+      box.classList.add('html5-video-player');box.style.position='relative';
+      const style=document.createElement('style');style.id='sized-video';
+      style.textContent='#player video {position:absolute;left:80px;width:480px;height:270px}';
+      document.head.append(style);
       window.edgePositions = [];
       const deadline=performance.now()+4000;
       function capture() {
@@ -115,6 +121,20 @@ def exercise(context, url):
     page.keyboard.press("Alt+Shift+KeyZ")
     page.wait_for_function("new Set(window.edgePositions.filter(x=>x>5 && x<75)).size >= 3")
     check_pixels(video, {(64, 12): red}, "morph reaches elastic framing")
+    assert page.evaluate("edgePositions[0] >= 75"), "first frame jumped ahead"
+    positions = page.evaluate("edgePositions.slice()")
+    assert all(b <= a + 1 for a, b in zip(positions, positions[1:])), positions
+    page.keyboard.down("Backquote")
+    page.wait_for_function("!document.querySelector('canvas[data-wideframe-morph]')")
+    assert video.bounding_box()["width"] == 480
+    page.keyboard.up("Backquote")
+    page.wait_for_function("!document.querySelector('canvas[data-wideframe-morph]')")
+    assert video.bounding_box()["width"] == 640
+    check_pixels(video, {(64, 12): red}, "compare restores elastic framing")
+    page.evaluate("""() => {
+      document.querySelector('#sized-video').remove();
+      document.querySelector('#player').classList.remove('html5-video-player');
+    }""")
     page.get_by_role("button", name="Fullscreen").click()
     strength.focus()
     strength.press("Home")

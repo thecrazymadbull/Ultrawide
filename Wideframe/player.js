@@ -2,7 +2,8 @@
   const site='site:'+location.hostname;
   let s={...defaults},v=null,restores=new Map(),surface,svg,sharpNode,toneNode;
   let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
-  let lastRect, transition;
+  let lastRect, transition, compareSettings=null, speed='smooth';
+  const durations={quick:300,smooth:720,off:0};
   let lastSample=0,dirty=false,lastChoice=0;
   const probe=document.createElement('canvas');probe.width=120;probe.height=68;
   const pixels=probe.getContext('2d',{willReadFrequently:true});
@@ -75,6 +76,7 @@
     }
     const r=v.getBoundingClientRect();if(!r.width||!r.height)return;
     const detect=s.mode==='auto'||s.mode==='fill';
+    const beforeBars=bars, previousRect=lastRect;
     const processing=detect||s.glow||s.mode==='elastic'||s.smooth;
     if(processing&&performance.now()-lastSample>450){sample();lastSample=performance.now();}
     const rect=framing(v,r.width,r.height,s,detect&&!blocked?bars:{x:0,y:0});
@@ -88,7 +90,7 @@
     const wantsSurface=s.mode==='elastic'||s.smooth;
     const canDraw=!blocked&&!v.mediaKeys&&v.requestVideoFrameCallback;
     if(wantsSurface&&canDraw){
-      if(!surface){surface=new FrameSurface(v);surface.start();}
+      if(!surface){surface=new FrameSurface(v);surface.rect=rect;surface.s=s;surface.start();}
       const canvas=surface.canvas;
       if(document.fullscreenElement===v&&!canvas.matches(':popover-open')){
         canvas.popover='manual';canvas.style.inset='auto';
@@ -102,6 +104,11 @@
       // Keep built-in controls accessible while the pointer is over a native player.
       surface.canvas.style.clipPath=v.controls&&v.matches(':hover')?'inset(0 0 48px 0)':'none';
     }else if(surface){surface.stop();surface=null;}
+    if(detect && previousRect && (beforeBars.x!==bars.x || beforeBars.y!==bars.y)){
+      const from=transition?.video===v?transition.current():liveShape(v,previousRect,s,!!surface);
+      transition?.stop();
+      beginMotion(v,from,liveShape(v,rect,s,!!surface),!blocked&&!v.mediaKeys);
+    }
     status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Encoded bars detected and cropped':'Full picture · scanning for encoded bars'):'Framing active';
     if(framingPanel){
       const note=framingPanel.querySelector('small');
@@ -227,38 +234,67 @@
     switcher.showPopover();details.open=s.enabled&&['custom','elastic','ratio'].includes(s.mode);syncMenu();reveal();
     document.addEventListener('pointermove',reveal,capture);
   }
-  function apply(next){
-    clear();s={...defaults,...next};status=s.enabled?'Looking for video':'Original picture';syncMenu();update(true);
+  function apply(next,knownBars){
+    clear();if(knownBars)bars=knownBars;s={...defaults,...next};status=s.enabled?'Looking for video':'Original picture';syncMenu();update(true);
   }
-  const ready=chrome.storage.sync.get(site).then(data=>{if(!dirty)apply(data[site]||{});});
-  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='sync'&&changes[site]){const next={...defaults,...changes[site].newValue};if(Object.keys(defaults).some(k=>s[k]!==next[k]))apply(next);}});
-  async function write(next){
-    dirty=true;
+  const ready=chrome.storage.sync.get([site,'transitionSpeed']).then(data=>{speed=data.transitionSpeed||'smooth';if(!dirty)apply(data[site]||{});});
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area!=='sync')return;
+    if(changes.transitionSpeed)speed=changes.transitionSpeed.newValue||'smooth';
+    if(!changes[site])return;
+    const next={...defaults,...changes[site].newValue};
+    if(compareSettings){compareSettings=next;return;}
+    if(Object.keys(defaults).some(k=>s[k]!==next[k]))show(next);
+  });
+  function show(next){
     const changing=s.enabled!==next.enabled || s.mode!==next.mode;
     const target=choose()?.video;
-    const canAnimate=changing && target?.readyState>=2 && target.videoWidth>0;
+    const canAnimate=changing && durations[speed]>0 && target?.readyState>=2 && target.videoWidth>0;
     let from;
     if(canAnimate){
-      from=transition?.current() || liveShape(target,target===v?lastRect:null,s,target===v && !!surface);
-      transition?.stop();
+      from=(transition?.video===target?transition.current():null) || liveShape(target,target===v?lastRect:null,s,target===v && !!surface);
     }
+    transition?.stop();transition=null;
+    const oldBars=v===target&&source===target?.currentSrc?bars:null;
     const previouslyBlocked=target===v && blocked;
-    apply(next);
+    apply(next,oldBars);
     if(canAnimate){
       const to=liveShape(target,s.enabled?lastRect:null,s,!!surface);
-      const motion=morphFraming(target,from,to,surface,switcher,!target.mediaKeys&&!previouslyBlocked&&!blocked);
-      transition=motion;
-      motion?.finished.then(()=>{if(transition===motion)transition=null;});
+      beginMotion(target,from,to,!target.mediaKeys&&!previouslyBlocked&&!blocked);
     }
+  }
+  function beginMotion(target,from,to,readable){
+    const motion=morphFraming(target,from,to,surface,switcher,readable,durations[speed]);
+    transition=motion;
+    motion?.finished.then(()=>{if(transition===motion)transition=null;});
+  }
+  async function write(next){
+    dirty=true;compareSettings=null;
+    show(next);
     await chrome.storage.sync.set({[site]:s});
   }
   globalThis.wideframeInfo=()=>{
-    const hit=choose();return hit?{score:hit.score,site:location.hostname||'Local file',settings:s,status}:null;
+    const hit=choose();return hit?{score:hit.score,site:location.hostname||'Local file',settings:compareSettings||s,status}:null;
   };
   chrome.runtime.onMessage.addListener((msg,_,reply)=>{
     if(msg.wideframe==='save'){ready.then(()=>write(msg.settings)).then(()=>reply({ok:true}),e=>reply({error:e.message}));return true;}
     if(msg.wideframe==='status'){reply(globalThis.wideframeInfo());}
   });
+  function endCompare(){
+    if(!compareSettings)return;
+    const saved=compareSettings;compareSettings=null;show(saved);
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.code!=='Backquote'||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    if(e.composedPath().some(el=>el?.matches?.('input,textarea,select,[contenteditable]:not([contenteditable=false])')))return;
+    if(!compareSettings&&(!s.enabled||!choose()))return;
+    e.preventDefault();e.stopPropagation();
+    if(e.repeat||compareSettings)return;
+    compareSettings={...s};show({...s,enabled:false});
+  },true);
+  document.addEventListener('keyup',e=>{if(e.code==='Backquote'&&compareSettings){e.preventDefault();e.stopPropagation();endCompare();}},true);
+  window.addEventListener('blur',endCompare);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)endCompare();});
   document.addEventListener('keydown',e=>{
     if(e.altKey&&e.shiftKey&&e.code==='KeyZ'&&!e.repeat&&!e.target?.closest?.('input,textarea,[contenteditable=true]')&&choose()){
       e.preventDefault();write({...s,enabled:!s.enabled}).catch(()=>{status='Could not save site settings';});

@@ -1,4 +1,4 @@
-WIDEFRAME 1.4.2 | Personal ultrawide video controls
+WIDEFRAME 1.5.0 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -64,3 +64,7 @@ For a local video, enable Allow access to file URLs under extension Details.
 
 The extension includes its source. It has no account, purchases,
 analytics or remote code. Video processing happens in the tab.
+
+Hold the backtick key (above Tab on a US keyboard) to preview Original.
+Release to restore your framing. Open Frame > Transition speed for Smooth,
+Quick or Off. This preference applies across sites.

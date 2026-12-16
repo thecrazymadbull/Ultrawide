@@ -12,7 +12,7 @@ function mixShape(from, to, progress) {
   const t = Math.max(0,Math.min(1,progress));
   const eased = t*t*(3-2*t);
   const shape = {};
-  for (const key of ['x','y','w','h','dw','dh','warp'])
+  for (const key of ['x','y','w','h','dw','dh','warp','cx','cy'])
     shape[key] = from[key] + (to[key]-from[key])*eased;
   return shape;
 }
@@ -20,26 +20,46 @@ function mixShape(from, to, progress) {
 function liveShape(video, rect, state, elasticActive) {
   const bounds=video.getBoundingClientRect();
   rect ||= {x:0,y:0,w:video.videoWidth,h:video.videoHeight};
-  return frameShape(rect,bounds.width,bounds.height,getComputedStyle(video).objectFit,
+  const shape=frameShape(rect,bounds.width,bounds.height,getComputedStyle(video).objectFit,
     elasticActive && state.mode==='elastic' ? state.elastic : 0);
+  return {...shape, dw:shape.dw*bounds.width, dh:shape.dh*bounds.height,
+    warp:shape.warp*bounds.width, cx:bounds.left+bounds.width/2, cy:bounds.top+bounds.height/2,
+    bounds};
 }
 
-function morphFraming(video, from, to, steadySurface, panel, readable) {
-  if (!video || video.readyState<2 || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const duration=720, start=performance.now();
-  const current=()=>mixShape(from,to,(performance.now()-start)/duration);
-  // On restricted players, animate the native video to its new width and height.
-  if (!readable || !video.requestVideoFrameCallback) {
+// Capture both endpoints in viewport pixels. Players can resize or recenter the
+// video element itself when the destination mode is applied.
+function morphFraming(video, from, to, steadySurface, panel, readable, duration) {
+  if(!duration || !video || video.readyState<2 || !from || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  if(!from.dw || !to.dw || !from.dh || !to.dh)return;
+  const a=from.bounds,b=to.bounds;
+  const left=Math.min(a.left,b.left),top=Math.min(a.top,b.top);
+  const bounds={left,top,width:Math.max(a.left+a.width,b.left+b.width)-left,
+    height:Math.max(a.top+a.height,b.top+b.height)-top};
+  if(!readable || !video.requestVideoFrameCallback){
+    const start=performance.now();
     const animation=video.animate([
-      {scale:from.dw/to.dw+' '+from.dh/to.dh},
-      {scale:'1 1'}
+      {translate:(from.cx-to.cx)+'px '+(from.cy-to.cy)+'px',scale:from.dw/to.dw+' '+from.dh/to.dh},
+      {translate:'0px 0px',scale:'1 1'}
     ],{duration,easing:'cubic-bezier(.42,0,.58,1)'});
-    return {current, stop:()=>animation.cancel(), finished:animation.finished.catch(()=>{})};
+    return {video,current:()=>({...mixShape(from,to,(performance.now()-start)/duration),bounds}),
+      stop:()=>animation.cancel(),finished:animation.finished.catch(()=>{})};
   }
+
   const layer=new FrameSurface(video);
+  let start,last=from,resolve,stopped=false,finishFrame;
+  const finished=new Promise(done=>{resolve=done;});
   layer.s={smooth:false};
   layer.rect=to;
-  layer.shapeAt=current;
+  layer.displayBounds=bounds;
+  layer.shapeAt=now=>{
+    start??=now;
+    const progress=(now-start)/duration;
+    last=mixShape(from,to,progress);
+    if(progress>=1 && !finishFrame)finishFrame=requestAnimationFrame(stop);
+    return {...last,dw:last.dw/bounds.width,dh:last.dh/bounds.height,warp:last.warp/bounds.width,
+      offsetX:(last.cx-left)/bounds.width-.5,offsetY:(last.cy-top)/bounds.height-.5};
+  };
   layer.canvas.dataset.wideframeMorph='true';
   layer.start();
   if(steadySurface)steadySurface.canvas.after(layer.canvas);
@@ -50,13 +70,9 @@ function morphFraming(video, from, to, steadySurface, panel, readable) {
     canvas.popover='manual';canvas.style.inset='auto';canvas.showPopover();
     if(panel?.matches(':popover-open')){panel.hidePopover();panel.showPopover();}
   }
-  if(video.controls && video.matches(':hover'))canvas.style.clipPath='inset(0 0 48px 0)';
-  let resolve, stopped=false;
-  const finished=new Promise(done=>{resolve=done;});
-  const timer=setTimeout(stop,duration+20);
   function stop(){
     if(stopped)return;
-    stopped=true;clearTimeout(timer);layer.stop();resolve();
+    stopped=true;cancelAnimationFrame(finishFrame);layer.stop();resolve();
   }
-  return {current,stop,finished};
+  return {video,current:()=>({...last,bounds}),stop,finished};
 }

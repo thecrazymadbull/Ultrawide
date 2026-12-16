@@ -54,7 +54,10 @@ async function init(){
   const best=frames.filter(f=>f.result).sort((a,b)=>b.result.score-a.result.score)[0];
   if(!best)throw Error('Open a video, refresh its page, then reopen Wideframe.');
   frameId=best.frameId;s=best.result.settings;$('site').textContent=best.result.site;$('status').textContent=best.result.status;
-  profiles=(await chrome.storage.sync.get('profiles')).profiles||{};listSaved();display();
+  const preferences=await chrome.storage.sync.get(['profiles','transitionSpeed']);
+  $('speed').value=preferences.transitionSpeed||'smooth';
+  $('speed').onchange=()=>chrome.storage.sync.set({transitionSpeed:$('speed').value}).catch(e=>notice(e.message));
+  profiles=preferences.profiles||{};listSaved();display();
   setInterval(async()=>{
     try{const info=await chrome.tabs.sendMessage(tabId,{wideframe:'status'},{frameId});
       if(info&&Date.now()>noticeUntil)$('status').textContent=info.status;
