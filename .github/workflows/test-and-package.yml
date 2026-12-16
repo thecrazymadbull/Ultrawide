@@ -1,4 +1,5 @@
 name: Test and package Wideframe
+
 on: [push, pull_request, workflow_dispatch]
 
 permissions:
@@ -6,12 +7,15 @@ permissions:
 
 jobs:
   playback:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
