@@ -76,14 +76,14 @@ class FrameSurface {
       const newest=this.frames[(this.count-1)%2],old=this.frames[this.count%2];
       const t=this.s.smooth&&!v.paused&&this.count>1?Math.min(1,Math.max(0,(now-this.last)/this.period)):1;
       ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
-      const box=this.rect,stretch=['elastic','stretch'].includes(this.s.mode);
-      const k=Math.min(w/box.w,h/box.h),dw=stretch?w:box.w*k,dh=stretch?h:box.h*k;
+      const stretch=['elastic','stretch'].includes(this.s.mode);
+      const shape=this.shapeAt ? this.shapeAt() : frameShape(this.rect,w,h,stretch?'fill':'contain',this.s.mode==='elastic'?this.s.elastic:0);
+      const box=shape,dw=shape.dw*w,dh=shape.dh*h;
       const render=(f)=>{
         const x=box.x*f.width/v.videoWidth,y=box.y*f.height/v.videoHeight,sw=box.w*f.width/v.videoWidth,sh=box.h*f.height/v.videoHeight;
         const dx=(w-dw)/2,dy=(h-dh)/2;
-        if(this.s.mode!=='elastic'||dw/dh<=box.w/box.h){ctx.drawImage(f,x,y,sw,sh,dx,dy,dw,dh);return;}
-        const strength=this.s.elastic/100;
-        const central=1-strength*(1-box.w/box.h/(dw/dh));
+        if(shape.warp<0.000001){ctx.drawImage(f,x,y,sw,sh,dx,dy,dw,dh);return;}
+        const central=1-shape.warp/shape.dw;
         const curve=u=>{const a=2*u-1;return (1+central*a+(1-central)*a*a*a)/2;};
         for(let i=0;i<64;i++){
           const left=Math.round(dw*curve(i/64)),right=Math.round(dw*curve((i+1)/64));
@@ -99,7 +99,7 @@ class FrameSurface {
       if(t<1)render(old);
       ctx.globalAlpha=t;render(newest);ctx.globalAlpha=1;
     };
-    this.raf=requestAnimationFrame(draw);
+    draw(performance.now());
   }
   stop(){this.mixer?.stop();cancelAnimationFrame(this.raf);this.v.cancelVideoFrameCallback(this.cb);this.canvas.remove();}
 }

@@ -1,4 +1,4 @@
-WIDEFRAME 1.3.0 | Personal ultrawide video controls
+WIDEFRAME 1.4.2 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -43,8 +43,7 @@ roughly one source-frame delay. Fast cuts can show ghosting. The fallback
 uses frame blending if WebGL is unavailable. Effects render at up to 1080p
 source resolution. Turn smoothing off for minimum latency.
 Elastic and motion use a separate rendering surface. On native players,
-the lower control strip stays accessible when hovering. Framing changes
-crossfade over 320 milliseconds. System reduced-motion preferences skip
+the lower control strip stays accessible when hovering. Framing changes reshape the playing picture over 720 milliseconds. System reduced-motion preferences skip
 the animation. The fullscreen panel displays the installed version.
 
 PROFILES AND SYNC

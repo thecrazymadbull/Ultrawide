@@ -2,7 +2,7 @@
   const site='site:'+location.hostname;
   let s={...defaults},v=null,restores=new Map(),surface,svg,sharpNode,toneNode;
   let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
-  let lastRect, cancelTransition;
+  let lastRect, transition;
   let lastSample=0,dirty=false,lastChoice=0;
   const probe=document.createElement('canvas');probe.width=120;probe.height=68;
   const pixels=probe.getContext('2d',{willReadFrequently:true});
@@ -110,6 +110,7 @@
     }
   }
   let switcher=null,menu=null,hideTimer,framingPanel=null;
+  let menuEvents, heldSlider=null;
   function syncMenu(){
     if(!menu)return;
     if(!s.enabled)framingPanel.querySelector('small').textContent='';
@@ -133,7 +134,13 @@
     switcher.style.opacity='1';switcher.style.pointerEvents='auto';
     clearTimeout(hideTimer);
     hideTimer=setTimeout(()=>{
-      if(!switcher||switcher.matches(':hover')||switcher.shadowRoot.activeElement)return;
+      if(!switcher||heldSlider!==null)return;
+      if(CSS.supports('selector(select:open)')&&framingPanel.querySelector('select:open')){
+        reveal();return;
+      }
+      // A completed click can leave a button focused for the rest of playback.
+      // Release that focus directly; clicking the underlying video would pause it.
+      switcher.shadowRoot.activeElement?.blur();
       switcher.style.opacity='0';switcher.style.pointerEvents='none';
     },2500);
   }
@@ -141,7 +148,7 @@
     write({...s,...changes}).catch(()=>{status='Could not save site settings';});
   }
   function fullscreenControls(){
-    document.removeEventListener('pointermove',reveal,true);
+    menuEvents?.abort();heldSlider=null;
     clearTimeout(hideTimer);switcher?.remove();switcher=null;menu=null;framingPanel=null;
     const fs=document.fullscreenElement;
     if(!fs||!(fs.matches('video')||fs.querySelector('video')))return;
@@ -168,7 +175,7 @@
     const version=document.createElement('span');version.textContent=chrome.runtime.getManifest().version;
     title.append(version);framingPanel.append(title);
     const quick=document.createElement('div');quick.className='modes';
-    for(const [value,label] of [['fill','Zoom to fill'],['elastic','Elastic stretch'],['custom','Custom framing']]){
+    for(const [value,label] of [['original','Original'],['fill','Zoom to fill'],['elastic','Elastic stretch'],['custom','Custom framing']]){
       const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.mode=value;
       button.onclick=()=>{menu.value=value;menu.onchange();};quick.append(button);
     }
@@ -200,13 +207,25 @@
       if(['fill','auto','fit'].includes(value))Object.assign(next,{zoom:100,x:0,y:0});
       saveFraming(next);
     };
+    menuEvents=new AbortController();
+    const capture={capture:true,signal:menuEvents.signal};
+    framingPanel.addEventListener('pointerdown',event=>{
+      if(event.target.matches('input[type=range]'))heldSlider=event.pointerId;
+      reveal();
+    });
+    const release=event=>{
+      if(event.pointerId===heldSlider){heldSlider=null;reveal();}
+    };
+    document.addEventListener('pointerup',release,capture);
+    document.addEventListener('pointercancel',release,capture);
+    window.addEventListener('blur',()=>{heldSlider=null;reveal();},{signal:menuEvents.signal});
+    for(const event of ['click','input','change'])framingPanel.addEventListener(event,reveal);
     for(const event of ['click','pointerdown','pointerup'])framingPanel.addEventListener(event,e=>e.stopPropagation());
-    framingPanel.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();});
-    framingPanel.addEventListener('focusin',reveal);framingPanel.addEventListener('focusout',reveal);
-    framingPanel.addEventListener('pointerleave',reveal);
+    framingPanel.addEventListener('keydown',e=>{reveal();if(e.key!=='Escape')e.stopPropagation();});
+    framingPanel.addEventListener('focusin',reveal);
     (fs.matches('video')?document.body:fs).append(switcher);
     switcher.showPopover();details.open=s.enabled&&['custom','elastic','ratio'].includes(s.mode);syncMenu();reveal();
-    document.addEventListener('pointermove',reveal,true);
+    document.addEventListener('pointermove',reveal,capture);
   }
   function apply(next){
     clear();s={...defaults,...next};status=s.enabled?'Looking for video':'Original picture';syncMenu();update(true);
@@ -215,12 +234,23 @@
   chrome.storage.onChanged.addListener((changes,area)=>{if(area==='sync'&&changes[site]){const next={...defaults,...changes[site].newValue};if(Object.keys(defaults).some(k=>s[k]!==next[k]))apply(next);}});
   async function write(next){
     dirty=true;
-    if(s.enabled!==next.enabled || s.mode!==next.mode){
-      cancelTransition?.();
-      const target=v?.isConnected?v:choose()?.video;
-      cancelTransition=animateFraming(target,surface?.canvas,lastRect);
+    const changing=s.enabled!==next.enabled || s.mode!==next.mode;
+    const target=choose()?.video;
+    const canAnimate=changing && target?.readyState>=2 && target.videoWidth>0;
+    let from;
+    if(canAnimate){
+      from=transition?.current() || liveShape(target,target===v?lastRect:null,s,target===v && !!surface);
+      transition?.stop();
     }
-    apply(next);await chrome.storage.sync.set({[site]:s});
+    const previouslyBlocked=target===v && blocked;
+    apply(next);
+    if(canAnimate){
+      const to=liveShape(target,s.enabled?lastRect:null,s,!!surface);
+      const motion=morphFraming(target,from,to,surface,switcher,!target.mediaKeys&&!previouslyBlocked&&!blocked);
+      transition=motion;
+      motion?.finished.then(()=>{if(transition===motion)transition=null;});
+    }
+    await chrome.storage.sync.set({[site]:s});
   }
   globalThis.wideframeInfo=()=>{
     const hit=choose();return hit?{score:hit.score,site:location.hostname||'Local file',settings:s,status}:null;
@@ -235,5 +265,5 @@
     }
   },true);
   setInterval(()=>{if(!document.hidden)update();},300);
-  document.addEventListener('fullscreenchange',()=>{update(true);fullscreenControls();});
+  document.addEventListener('fullscreenchange',()=>{transition?.stop();transition=null;update(true);fullscreenControls();});
 })();

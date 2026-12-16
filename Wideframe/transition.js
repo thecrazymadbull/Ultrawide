@@ -1,47 +1,62 @@
-// Keep the old framing on screen briefly while the new mode starts rendering.
-function animateFraming(video, rendered, previousRect) {
-  if (!video || video.readyState < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const bounds = video.getBoundingClientRect();
-  if (!bounds.width || !bounds.height) return;
-  const timing = {duration: 320, easing: 'cubic-bezier(.22,.68,.24,1)'};
-  const snapshot = document.createElement('canvas');
-  const ratio = Math.min(1, 1280 / bounds.width, 720 / bounds.height);
-  snapshot.width = Math.max(1, Math.round(bounds.width * ratio));
-  snapshot.height = Math.max(1, Math.round(bounds.height * ratio));
-  const ctx = snapshot.getContext('2d');
-  try {
-    if (video.mediaKeys || !ctx) throw new Error('Native transition');
-    const w = snapshot.width, h = snapshot.height;
-    ctx.fillStyle = 'black'; ctx.fillRect(0, 0, w, h);
-    if (rendered && !rendered.hidden && rendered.width > 0) {
-      ctx.drawImage(rendered, 0, 0, w, h);
-    } else {
-      const rect = previousRect || {x:0, y:0, w:video.videoWidth, h:video.videoHeight};
-      const fit = getComputedStyle(video).objectFit;
-      const scale = fit === 'cover' ? Math.max(w/rect.w,h/rect.h) : Math.min(w/rect.w,h/rect.h);
-      const dw = fit === 'fill' ? w : rect.w*scale;
-      const dh = fit === 'fill' ? h : rect.h*scale;
-      ctx.drawImage(video, rect.x, rect.y, rect.w, rect.h, (w-dw)/2, (h-dh)/2, dw, dh);
-    }
-    snapshot.setAttribute('aria-hidden','true');
-    snapshot.style.cssText='position:fixed!important;inset:auto;pointer-events:none!important;border:none!important;padding:0!important;margin:0!important;background:black!important;';
-    snapshot.style.width=bounds.width+'px'; snapshot.style.height=bounds.height+'px';
-    snapshot.style.filter=getComputedStyle(rendered || video).filter;
-    const anchor=rendered || video;
-    anchor.after(snapshot);
-    if(document.fullscreenElement===video){
-      snapshot.popover='manual';snapshot.showPopover();
-    }
-    snapshot.style.left='0px';snapshot.style.top='0px';
-    const origin=snapshot.getBoundingClientRect();
-    snapshot.style.left=(bounds.left-origin.left)+'px';snapshot.style.top=(bounds.top-origin.top)+'px';
-    snapshot.style.zIndex=getComputedStyle(anchor).zIndex;
-    const animation=snapshot.animate([{opacity:1},{opacity:0}],timing);
-    animation.finished.then(()=>snapshot.remove(),()=>snapshot.remove());
-    return ()=>{animation.cancel();snapshot.remove();};
-  } catch {
-    snapshot.remove();
-    const animation=video.animate([{opacity:.65},{opacity:1}],timing);
-    return ()=>animation.cancel();
+// Width and warp are expressed as fractions of the player. Interpolating both
+// keeps the image center fixed while the outer edges travel into the bars.
+function frameShape(rect, width, height, fit, elastic = 0) {
+  const scale = fit === 'cover' ? Math.max(width/rect.w,height/rect.h) : Math.min(width/rect.w,height/rect.h);
+  const dw = fit === 'fill' ? 1 : rect.w*scale/width;
+  const dh = fit === 'fill' ? 1 : rect.h*scale/height;
+  const warp = elastic/100 * Math.max(0, dw - dh*(height/width)*(rect.w/rect.h));
+  return {...rect, dw, dh, warp};
+}
+
+function mixShape(from, to, progress) {
+  const t = Math.max(0,Math.min(1,progress));
+  const eased = t*t*(3-2*t);
+  const shape = {};
+  for (const key of ['x','y','w','h','dw','dh','warp'])
+    shape[key] = from[key] + (to[key]-from[key])*eased;
+  return shape;
+}
+
+function liveShape(video, rect, state, elasticActive) {
+  const bounds=video.getBoundingClientRect();
+  rect ||= {x:0,y:0,w:video.videoWidth,h:video.videoHeight};
+  return frameShape(rect,bounds.width,bounds.height,getComputedStyle(video).objectFit,
+    elasticActive && state.mode==='elastic' ? state.elastic : 0);
+}
+
+function morphFraming(video, from, to, steadySurface, panel, readable) {
+  if (!video || video.readyState<2 || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const duration=720, start=performance.now();
+  const current=()=>mixShape(from,to,(performance.now()-start)/duration);
+  // On restricted players, animate the native video to its new width and height.
+  if (!readable || !video.requestVideoFrameCallback) {
+    const animation=video.animate([
+      {scale:from.dw/to.dw+' '+from.dh/to.dh},
+      {scale:'1 1'}
+    ],{duration,easing:'cubic-bezier(.42,0,.58,1)'});
+    return {current, stop:()=>animation.cancel(), finished:animation.finished.catch(()=>{})};
   }
+  const layer=new FrameSurface(video);
+  layer.s={smooth:false};
+  layer.rect=to;
+  layer.shapeAt=current;
+  layer.canvas.dataset.wideframeMorph='true';
+  layer.start();
+  if(steadySurface)steadySurface.canvas.after(layer.canvas);
+  const canvas=layer.canvas;
+  canvas.style.filter=getComputedStyle(steadySurface?.canvas || video).filter;
+  canvas.style.zIndex=getComputedStyle(steadySurface?.canvas || video).zIndex;
+  if(document.fullscreenElement===video){
+    canvas.popover='manual';canvas.style.inset='auto';canvas.showPopover();
+    if(panel?.matches(':popover-open')){panel.hidePopover();panel.showPopover();}
+  }
+  if(video.controls && video.matches(':hover'))canvas.style.clipPath='inset(0 0 48px 0)';
+  let resolve, stopped=false;
+  const finished=new Promise(done=>{resolve=done;});
+  const timer=setTimeout(stop,duration+20);
+  function stop(){
+    if(stopped)return;
+    stopped=true;clearTimeout(timer);layer.stop();resolve();
+  }
+  return {current,stop,finished};
 }

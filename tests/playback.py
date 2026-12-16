@@ -39,6 +39,11 @@ def exercise(context, url):
     before = {(320, 135): orange, (320, 24): black}
     after = {(320, 24): orange, (320, 4): black}
     check_pixels(video, before, "original letterbox")
+    page.get_by_role("button", name="Fullscreen").click()
+    first_mode = page.locator("button[data-mode]").first
+    assert first_mode.inner_text() == "Original"
+    assert first_mode.get_attribute("aria-pressed") == "true"
+    page.evaluate("document.exitFullscreen()")
     page.keyboard.press("Alt+Shift+KeyZ")
     check_pixels(video, after, "remove only encoded bars")
     page.reload()
@@ -59,12 +64,20 @@ def exercise(context, url):
 
     page.get_by_role("button", name="Fullscreen").click()
     menu = page.get_by_role("combobox", name="Wideframe framing")
+    fill = page.get_by_role("button", name="Zoom to fill", exact=True)
+    fill.click()
+    # Leave the pointer on the clicked button, exactly as during playback.
+    host = fill.evaluate_handle("b => b.getRootNode().host")
+    page.wait_for_function("h => h.style.pointerEvents === 'none' && h.style.opacity === '0'", arg=host, timeout=6500)
+    assert video.evaluate("v => !v.paused")
+    page.mouse.move(20, 20)
+    page.wait_for_function("h => h.style.pointerEvents === 'auto'", arg=host)
     menu.select_option("fill")
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, {(100, 15): (128, 128, 128), (320, 135): (128, 128, 128)},
                  "explicit Fill crops the markers")
     page.get_by_role("button", name="Fullscreen").click()
-    menu.select_option("original")
+    page.get_by_role("button", name="Original", exact=True).click()
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, markers, "fullscreen Original restores corners")
     page.get_by_role("button", name="Fullscreen").click()
@@ -72,26 +85,36 @@ def exercise(context, url):
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, markers, "fullscreen Remove bars only preserves corners")
     page.get_by_role("button", name="Fullscreen").click()
-    page.evaluate("""() => {
-      window.frameTransitions = [];
-      const watch = () => {
-        for (const anim of document.getAnimations()) {
-          const el = anim.effect?.target;
-          if (el?.tagName === 'CANVAS' && anim.effect.getKeyframes().some(k => k.opacity === '0'))
-            window.frameTransitions.push(anim.effect.getTiming().duration);
-        }
-        if (!window.frameTransitions.length && performance.now() < window.watchUntil) requestAnimationFrame(watch);
-      };
-      window.watchUntil = performance.now() + 10000;
-      requestAnimationFrame(watch);
-    }""")
     page.get_by_role("button", name="Elastic stretch", exact=True).click()
-    page.wait_for_function("window.frameTransitions.some(ms => ms >= 200)")
     strength = page.get_by_role("slider", name="Elastic strength")
     assert strength.is_visible()
     page.evaluate("document.exitFullscreen()")
     red, gray = (255, 0, 0), (128, 128, 128)
     check_pixels(video, {(64, 12): red}, "elastic stretches the outer marker")
+    # In this 640x270 player Original has 80px side bars. Look directly at
+    # the rendered pixels while toggling back to Elastic to prove that the
+    # moving edge visits intermediate positions over multiple frames.
+    page.keyboard.press("Alt+Shift+KeyZ")
+    page.wait_for_function("!document.querySelector('canvas[data-wideframe-morph]')")
+    check_pixels(video, markers, "normal before morph")
+    page.evaluate("""() => {
+      window.edgePositions = [];
+      const deadline=performance.now()+4000;
+      function capture() {
+        const layer=document.querySelector('canvas[data-wideframe-morph]');
+        if(layer && layer.width===640) {
+          const row=layer.getContext('2d').getImageData(0,135,320,1).data;
+          for(let x=0;x<320;x++) if(row[x*4]>80){
+            window.edgePositions.push(x);break;
+          }
+        }
+        if(performance.now()<deadline)requestAnimationFrame(capture);
+      }
+      requestAnimationFrame(capture);
+    }""")
+    page.keyboard.press("Alt+Shift+KeyZ")
+    page.wait_for_function("new Set(window.edgePositions.filter(x=>x>5 && x<75)).size >= 3")
+    check_pixels(video, {(64, 12): red}, "morph reaches elastic framing")
     page.get_by_role("button", name="Fullscreen").click()
     strength.focus()
     strength.press("Home")
