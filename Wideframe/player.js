@@ -117,24 +117,27 @@
     }
   }
   let switcher=null,menu=null,hideTimer,framingPanel=null;
-  let menuEvents, heldSlider=null;
+  let menuEvents, heldSlider=null, fineTune=false;
   function syncMenu(){
     if(!menu)return;
     if(!s.enabled)framingPanel.querySelector('small').textContent='';
-    menu.value=s.enabled?s.mode:'original';
+    const active=s.enabled?s.mode:'original';
+    menu.value=Array.from(menu.options).some(option=>option.value===active)?active:'';
     for(const button of framingPanel.querySelectorAll('button[data-mode]')){
-      button.setAttribute('aria-pressed',String(button.dataset.mode===menu.value));
+      button.setAttribute('aria-pressed',String(button.dataset.mode===active));
     }
+    menu.querySelector('[value=adjust]').hidden=!['auto','elastic'].includes(active);
+    const showGeometry=s.enabled&&(fineTune||!['auto','elastic'].includes(active));
     for(const input of framingPanel.querySelectorAll('input')){
       const key=input.name;
       input.value=s[key];
       input.parentElement.querySelector('output').value=input.value+'%';
-      input.parentElement.hidden=key==='elastic'&&menu.value!=='elastic';
+      input.parentElement.hidden=key==='elastic'?active!=='elastic':!showGeometry;
     }
-    const ratio=framingPanel.querySelector('details select');
+    const ratio=framingPanel.querySelector('.adjustments select');
     ratio.value=s.ratio;
     ratio.parentElement.hidden=menu.value!=='ratio';
-    framingPanel.querySelector('details').hidden=!s.enabled;
+    framingPanel.querySelector('.adjustments').hidden=!(showGeometry||active==='elastic');
   }
   function reveal(){
     if(!switcher)return;
@@ -155,7 +158,7 @@
     write({...s,...changes}).catch(()=>{status='Could not save site settings';});
   }
   function fullscreenControls(){
-    menuEvents?.abort();heldSlider=null;
+    menuEvents?.abort();heldSlider=null;fineTune=false;
     clearTimeout(hideTimer);switcher?.remove();switcher=null;menu=null;framingPanel=null;
     const fs=document.fullscreenElement;
     if(!fs||!(fs.matches('video')||fs.querySelector('video')))return;
@@ -167,29 +170,29 @@
     style.textContent=`
       :host{color-scheme:dark} section{width:214px;max-height:85vh;overflow:auto;box-sizing:border-box;padding:8px;border:1px solid #54665b;border-radius:9px;background:#19241ff5;color:#e7f5ec;font:13px system-ui}
       header{font-weight:650;margin:2px 2px 8px}header span{font-size:11px;color:#a7bcae} .modes{display:grid;gap:4px;margin-bottom:6px}button{font:600 13px system-ui;text-align:left;border:1px solid #536c5d;background:#21342a;color:#edfff3;border-radius:5px;padding:6px 8px;cursor:pointer}button[aria-pressed=true]{background:#a3e7b9;color:#122218}button:hover{border-color:#a3e7b9}
+      .adjustments{margin-top:8px;border-top:1px solid #43534a}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #a3e7b9;outline-offset:1px}
       select{font:600 13px system-ui;color:inherit;background:#24342b;padding:6px;border:1px solid #63786b;border-radius:5px;width:100%;cursor:pointer}
-      summary{cursor:pointer;padding:7px 2px 1px}label{display:block;margin:9px 3px 3px}output{float:right;color:#adf1c5}input{width:100%;margin:5px 0;accent-color:#8ce1ae}small{display:block;margin:7px 2px 0;color:#f3d698}small:empty,[hidden]{display:none}
+      label{display:block;margin:9px 3px 3px}output{float:right;color:#adf1c5}input{width:100%;margin:5px 0;accent-color:#8ce1ae}small{display:block;margin:7px 2px 0;color:#f3d698}small:empty,[hidden]{display:none}
     `;
     ui.append(style);
     framingPanel=document.createElement('section');ui.append(framingPanel);
     menu=document.createElement('select');
     menu.setAttribute('aria-label','Wideframe framing');
-    for(const [value,label] of [['original','Original'],['auto','Remove bars only'],['fill','Zoom to fill'],['elastic','Elastic stretch'],['custom','Custom framing'],['stretch','Uniform stretch'],['fit','Fit entire picture'],['ratio','Crop to aspect ratio']]){
+    for(const [value,label] of [['','Other framing options…'],['fill','Zoom to fill'],['custom','Custom framing'],['stretch','Uniform stretch'],['fit','Fit entire picture'],['ratio','Crop to aspect ratio'],['adjust','Adjust zoom and pan…']]){
       menu.add(new Option(label,value));
     }
+    menu.options[0].disabled=true;
     const title=document.createElement('header');
     title.textContent='Wideframe ';
     const version=document.createElement('span');version.textContent=chrome.runtime.getManifest().version;
     title.append(version);framingPanel.append(title);
     const quick=document.createElement('div');quick.className='modes';
-    for(const [value,label] of [['original','Original'],['fill','Zoom to fill'],['elastic','Elastic stretch'],['custom','Custom framing']]){
+    for(const [value,label] of [['original','Original'],['auto','Remove black bars only'],['elastic','Elastic stretch']]){
       const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.mode=value;
-      button.onclick=()=>{menu.value=value;menu.onchange();};quick.append(button);
+      button.onclick=()=>selectMode(value);quick.append(button);
     }
-    framingPanel.append(quick,menu);
-    const details=document.createElement('details');
-    const summary=document.createElement('summary');summary.textContent='Adjust framing';
-    details.append(summary);framingPanel.append(details);
+    const details=document.createElement('div');details.className='adjustments';
+    framingPanel.append(quick,menu,details);
     const ratioLabel=document.createElement('label');ratioLabel.textContent='Aspect ratio';
     const ratio=document.createElement('select');ratio.setAttribute('aria-label','Aspect ratio');
     for(const [n,name] of [[1.333333,'4:3'],[1.6,'16:10'],[1.777778,'16:9'],[1.85,'1.85:1'],[2.333333,'21:9'],[2.39,'Cinema 2.39:1'],[3.555556,'32:9']])ratio.add(new Option(name,n));
@@ -208,8 +211,11 @@
     }
     const note=document.createElement('small');note.setAttribute('role','status');framingPanel.append(note);
     menu.onchange=()=>{
-      const value=menu.value;
-      details.open=['custom','elastic','ratio'].includes(value);
+      if(menu.value==='adjust'){fineTune=true;syncMenu();framingPanel.querySelector('input[name=zoom]').focus();}
+      else selectMode(menu.value);
+    };
+    function selectMode(value){
+      fineTune=false;
       const next=value==='original'?{enabled:false}:{enabled:true,mode:value};
       if(['fill','auto','fit'].includes(value))Object.assign(next,{zoom:100,x:0,y:0});
       saveFraming(next);
@@ -231,7 +237,7 @@
     framingPanel.addEventListener('keydown',e=>{reveal();if(e.key!=='Escape')e.stopPropagation();});
     framingPanel.addEventListener('focusin',reveal);
     (fs.matches('video')?document.body:fs).append(switcher);
-    switcher.showPopover();details.open=s.enabled&&['custom','elastic','ratio'].includes(s.mode);syncMenu();reveal();
+    switcher.showPopover();syncMenu();reveal();
     document.addEventListener('pointermove',reveal,capture);
   }
   function apply(next,knownBars){

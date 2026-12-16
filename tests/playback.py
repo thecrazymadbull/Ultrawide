@@ -64,10 +64,13 @@ def exercise(context, url):
 
     page.get_by_role("button", name="Fullscreen").click()
     menu = page.get_by_role("combobox", name="Wideframe framing")
-    fill = page.get_by_role("button", name="Zoom to fill", exact=True)
-    fill.click()
+    assert page.locator("button[data-mode]:visible").all_text_contents() == [
+        "Original", "Remove black bars only", "Elastic stretch"]
+    assert menu.is_visible()
+    assert page.get_by_role("tab", name="More", exact=True).count() == 0
+    menu.select_option("fill")
     # Leave the pointer on the clicked button, exactly as during playback.
-    host = fill.evaluate_handle("b => b.getRootNode().host")
+    host = menu.evaluate_handle("b => b.getRootNode().host")
     page.wait_for_function("h => h.style.pointerEvents === 'none' && h.style.opacity === '0'", arg=host, timeout=6500)
     assert video.evaluate("v => !v.paused")
     page.mouse.move(20, 20)
@@ -81,7 +84,7 @@ def exercise(context, url):
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, markers, "fullscreen Original restores corners")
     page.get_by_role("button", name="Fullscreen").click()
-    menu.select_option("auto")
+    page.get_by_role("button", name="Remove black bars only", exact=True).click()
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, markers, "fullscreen Remove bars only preserves corners")
     page.get_by_role("button", name="Fullscreen").click()
@@ -142,7 +145,7 @@ def exercise(context, url):
     check_pixels(video, {(64, 12): gray}, "zero elastic strength uses even stretch")
 
     page.get_by_role("button", name="Fullscreen").click()
-    page.get_by_role("button", name="Custom framing", exact=True).click()
+    menu.select_option("custom")
     zoom = page.get_by_role("slider", name="Zoom", exact=True)
     zoom.focus()
     zoom.press("End")
@@ -156,7 +159,7 @@ def exercise(context, url):
     assert menu.input_value() == "custom"
     assert zoom.input_value() == "300"
     assert pan.input_value() == "100"
-    page.get_by_role("button", name="Zoom to fill", exact=True).click()
+    menu.select_option("fill")
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, {(100, 15): gray}, "Zoom to fill exits custom framing")
     print("PASS: letterbox, aspect ratio, reload, shortcut, four corners, fullscreen modes")

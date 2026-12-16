@@ -1,4 +1,4 @@
-WIDEFRAME 1.5.0 | Personal ultrawide video controls
+WIDEFRAME 1.5.2 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -9,7 +9,7 @@ INSTALL ON WINDOWS
    Microsoft Edge uses edge://extensions and the same Load unpacked workflow.
 
 FIRST VIDEO
-Choose Remove bars only (Auto) and enable Wideframe. Enter fullscreen with the site's own
+Choose Remove black bars only (Auto) and enable Wideframe. Enter fullscreen with the site's own
 player if you want to fill the monitor. In windowed playback, framing
 targets the video element. Wideframe chooses the largest visible player,
 giving priority to playback. A cross-site embed remembers its own host.
