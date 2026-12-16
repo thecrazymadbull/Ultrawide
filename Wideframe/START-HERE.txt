@@ -1,0 +1,60 @@
+WIDEFRAME | Personal ultrawide video controls
+
+INSTALL ON WINDOWS
+1. Extract the ZIP to a folder you intend to keep.
+2. In Chrome open chrome://extensions and enable Developer mode.
+3. Click Load unpacked. Choose the folder containing manifest.json.
+4. Refresh an open video page, start a video, then open Wideframe from
+   Chrome's Extensions (puzzle-piece) menu. Use the pin for quicker access.
+   Microsoft Edge uses edge://extensions and the same Load unpacked workflow.
+
+FIRST VIDEO
+Choose Auto and enable Wideframe. Enter fullscreen with the site's own
+player if you want to fill the monitor. In windowed playback, framing
+targets the video element. Wideframe chooses the largest visible player,
+giving priority to playback. A cross-site embed remembers its own host.
+The settings are remembered per video host. Alt+Shift+Z toggles the
+original picture in the focused player frame. Reset site restores defaults.
+
+FRAME
+Auto fills the player immediately and looks for symmetric near-black bars
+encoded into the picture. It waits for three consistent samples before
+changing the crop. Very dark scenes retain the last confirmed crop.
+Fill crops to the player. Fit shows the complete image. Stretch changes
+both proportions. Elastic distributes extra width toward the edges when
+the player is wider than the picture. Ratio crops to a chosen aspect.
+Zoom increases magnification. Pan moves the crop where image remains
+outside the visible area. A crop can remove subtitles burned into the image.
+
+PICTURE AND MOTION
+Brightness, contrast, color intensity, sharpness and highlight lift adjust
+the grade. Highlight lift is SDR tone shaping. Ambient light samples frame
+colors for a glow. Some player containers clip the glow.
+Motion smoothing estimates local optical flow between consecutive frames
+and outputs intermediate images on the browser's animation clock. It adds
+roughly one source-frame delay. Fast cuts can show ghosting. The fallback
+uses frame blending if WebGL is unavailable. Effects render at up to 1080p
+source resolution. Turn smoothing off for minimum latency.
+Elastic and motion use a separate rendering surface. For native player
+controls, hovering shows the original video surface with basic framing.
+Native video-element fullscreen supports basic framing. Player-container
+fullscreen can display the advanced rendering surface.
+
+PROFILES AND SYNC
+Cinema, Sport, Animation and Natural are starting points. Adjust the
+sliders, open Profiles, enter a name and choose Save. Saving the same
+name updates that profile. Click a saved profile to apply it on a new site.
+Site settings and custom profiles use browser extension sync storage. To
+use them on another computer, install this same package in a Chrome
+profile with extension settings sync enabled on both computers.
+
+PLAYER COMPATIBILITY
+Protected and cross-origin streams can restrict frame sampling. Auto then
+uses ordinary fill, Elastic uses ordinary stretch, and ambience uses a
+fixed color. Try Fill plus Zoom and Pan to remove bars manually. Motion
+smoothing requires readable frames. Page layout can affect individual
+players. Browser-internal pages and the Chrome Web Store block extensions.
+For a local video, enable Allow access to file URLs under extension Details.
+
+The extension includes its source. It has no account, purchases,
+analytics or remote code. Video processing happens in the tab.
