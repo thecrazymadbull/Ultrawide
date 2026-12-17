@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "Wideframe",
+  "version": "1.6.2",
+  "description": "Personal ultrawide video framing, picture controls and live effects.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "file:///*"
+  ],
+  "action": {
+    "default_popup": "panel.html",
+    "default_title": "Wideframe",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "file:///*"
+      ],
+      "js": [
+        "settings.js",
+        "motion.js",
+        "effects.js",
+        "transition.js",
+        "player.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzS5bCdNbkYVjt95lW3xHjLO9fCqbsbvVSh/xCw+3BPJlbmwesNM8U8jVZuq2zevdTQTB/U2xIk2qa3wY0XiK7XxCiRMTyi68Ij0X65HO1XCnfgO2Lo1ZaT/klMVC6cEj2qGmtCInZJicpZbzoYe/KbpjkmEHS5X8xQsvspDIPuUCFiVAWeHzmMdLzgsLUtK45xMLYgPO6DpzERqV9vLRkbyqMER+aum4r/SI3yOnXqWhPfYym3VIlTgifiz0SxawhNsM9pOs6JCU6VkhVcwEuAsOXpOxXjmVqhSmLkYZN4nA5QFvu795v7f/ajn9HfaDSzfNg0RVD3R94+qCyhpf/QIDAQAB",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}
