@@ -1,4 +1,5 @@
 (()=>{
+  if(window.frameElement?.hasAttribute('data-wideframe-controls'))return;
   const site='site:'+location.hostname;
   let s={...defaults},v=null,restores=new Map(),surface,svg,sharpNode,toneNode;
   let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
@@ -191,6 +192,7 @@
       }
       // A completed click can leave a button focused for the rest of playback.
       // Release that focus directly; clicking the underlying video would pause it.
+      if(isX)framingPanel.ownerDocument.activeElement?.blur();
       switcher.shadowRoot.activeElement?.blur();
       switcher.style.opacity='0';switcher.style.pointerEvents='none';
     },2500);
@@ -209,7 +211,22 @@
     switcher=document.createElement('div');
     switcher.setAttribute('popover','manual');
     switcher.style.cssText='position:fixed!important;inset:16px 16px auto auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;z-index:2147483647;color-scheme:dark';
-    const ui=switcher.attachShadow({mode:'open'});
+    const shell=switcher.attachShadow({mode:'open'});
+    const mount=isX?(fs.matches('video')?(fs.closest('dialog,[role="dialog"]')||document.body):fs):document.body;
+    mount.append(switcher);
+    let ui=shell, frame=null;
+    if(isX){
+      // A shadow root still propagates composed input events to X's capture
+      // handlers. The controls need their own event document on this site.
+      frame=document.createElement('iframe');
+      frame.title='Wideframe controls';
+      frame.setAttribute('data-wideframe-controls','');
+      frame.style.cssText='display:block;border:0;width:214px;height:190px;pointer-events:inherit;background:transparent;color-scheme:normal;';
+      shell.append(frame);
+      ui=frame.contentDocument.body;
+      ui.style.cssText='margin:0;background:transparent;color-scheme:dark;';
+      frame.contentDocument.documentElement.style.cssText='background:transparent;overflow:hidden;';
+    }
     const style=document.createElement('style');
     style.textContent=`
       :host{color-scheme:dark} section{width:214px;max-height:85vh;overflow:auto;box-sizing:border-box;padding:8px;border:1px solid #535457;border-radius:9px;background:#202124f5;color:#f1f1f2;font:13px system-ui}
@@ -280,8 +297,24 @@
     for(const event of ['click','pointerdown','pointerup'])framingPanel.addEventListener(event,e=>e.stopPropagation());
     framingPanel.addEventListener('keydown',e=>{reveal();if(e.key!=='Escape')e.stopPropagation();});
     framingPanel.addEventListener('focusin',reveal);
-    document.body.append(switcher);
-    switcher.showPopover();syncMenu();reveal();
+    if(frame){
+      const controls=frame.contentDocument;
+      controls.addEventListener('pointermove',reveal,capture);
+      controls.addEventListener('pointerup',release,capture);
+      controls.addEventListener('pointercancel',release,capture);
+      const sizePanel=()=>{
+        framingPanel.style.maxHeight=Math.round(innerHeight*.85)+'px';
+        frame.style.height=Math.ceil(framingPanel.getBoundingClientRect().height)+'px';
+      };
+      const observer=new ResizeObserver(sizePanel);
+      observer.observe(framingPanel);
+      menuEvents.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+      window.addEventListener('resize',sizePanel,{signal:menuEvents.signal});
+      switcher.showPopover();syncMenu();sizePanel();
+    }else{
+      switcher.showPopover();syncMenu();
+    }
+    reveal();
     document.addEventListener('pointermove',reveal,capture);
   }
   function apply(next,knownBars){

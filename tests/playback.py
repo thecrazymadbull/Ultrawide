@@ -8,7 +8,7 @@ from threading import Thread
 from time import monotonic, sleep
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,8 +64,8 @@ def exercise(context, url):
 
     page.get_by_role("button", name="Fullscreen").click()
     menu = page.get_by_role("combobox", name="Wideframe framing")
-    assert page.locator("button[data-mode]:visible").all_text_contents() == [
-        "Original", "Remove black bars only", "Elastic stretch"]
+    expect(page.locator("button[data-mode]:visible")).to_have_text(
+        ["Original", "Remove black bars only", "Elastic stretch"], timeout=10000)
     assert menu.is_visible()
     assert page.get_by_role("tab", name="More", exact=True).count() == 0
     menu.select_option("fill")
@@ -181,19 +181,47 @@ def test_x_viewer(context):
       v.id='expanded'; v.src='/test.webm'; document.querySelector('#viewer').append(v);
       return v.play();
     }""")
-    button = page.get_by_role("button", name="Elastic stretch", exact=True)
+    page.evaluate("""() => {
+      window.playerInputs=[];
+      for (const type of ['pointerdown','mousedown','pointerup','mouseup','click']) {
+        document.addEventListener(type, e=>{
+          window.playerInputs.push(type);
+          document.querySelector('#expanded')?.pause();
+        }, true);
+      }
+    }""")
+    controls = page.frame_locator('iframe[title="Wideframe controls"]')
+    button = controls.get_by_role("button", name="Elastic stretch", exact=True)
     button.click()
     page.wait_for_function("document.querySelector('#expanded').style.objectFit === 'fill'")
+    strength = controls.get_by_role("slider", name="Elastic strength")
+    strength.click(position={"x": 20, "y": 5})
+    expect(strength).not_to_have_value("100")
+    controls.get_by_role("combobox", name="Wideframe framing").select_option("custom")
+    expect(controls.get_by_role("slider", name="Zoom", exact=True)).to_be_visible()
+    button.click()
+    assert page.evaluate("window.playerInputs") == []
+    assert page.locator("#expanded").evaluate("v => !v.paused")
     assert page.locator("#feed").evaluate("v=>v.style.objectFit")== ""
     assert button.evaluate("b => getComputedStyle(b).backgroundColor") == "rgb(200, 201, 203)"
+    # Without moving the pointer, click where the button was after auto-hide.
+    # The now-transparent frame must release hit testing back to the player.
+    frame = page.locator('iframe[title="Wideframe controls"]')
+    host = frame.evaluate_handle("f=>f.getRootNode().host")
+    page.wait_for_function("h=>h.style.pointerEvents==='none'", arg=host, timeout=6500)
+    page.mouse.down()
+    page.mouse.up()
+    assert page.locator("#expanded").evaluate("v=>v.paused")
+    assert "click" in page.evaluate("window.playerInputs")
+    page.mouse.move(30, 100)
     # React-style replacement while the viewport-sized viewer is still open.
     page.evaluate("""() => {
       const old=document.querySelector('#expanded'), next=old.cloneNode();
-      next.muted=true;old.replaceWith(next);return next.play();
+      next.removeAttribute('style');next.muted=true;old.replaceWith(next);return next.play();
     }""")
     page.wait_for_function("document.querySelector('#expanded').style.objectFit === 'fill'")
     page.evaluate("document.querySelector('#viewer').remove()")
-    button.wait_for(state="detached")
+    frame.wait_for(state="detached")
     page.close()
 
 
