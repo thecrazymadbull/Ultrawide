@@ -33,3 +33,7 @@ python -m pip install playwright==1.56.0 Pillow==11.3.0
 python -m playwright install --with-deps chromium
 python tests/playback.py
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
