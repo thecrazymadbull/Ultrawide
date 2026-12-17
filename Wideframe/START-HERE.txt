@@ -1,4 +1,4 @@
-WIDEFRAME 1.6.2 | Personal ultrawide video controls
+WIDEFRAME 1.6.3 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -20,6 +20,8 @@ FRAME
 Auto keeps the full picture and looks for symmetric near-black bars
 encoded into the picture. It waits for three consistent samples before
 changing the crop. Very dark scenes retain the last confirmed crop.
+Once Auto confirms bars, it locks that crop for the current video, including
+during dark scenes, fades and seeks. A new video is measured separately.
 Fill screen detects bars and also crops the picture to fit the player.
 In fullscreen, move your pointer to reveal the framing menu at the upper right.
 Zoom to fill covers the whole player by cropping. Elastic stretch has an

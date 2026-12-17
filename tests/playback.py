@@ -46,6 +46,29 @@ def exercise(context, url):
     page.evaluate("document.exitFullscreen()")
     page.keyboard.press("Alt+Shift+KeyZ")
     check_pixels(video, after, "remove only encoded bars")
+    # Reuse the element. The second half of this clip has a smaller bright
+    # center that the unlocked detector would mistake for deeper black bars.
+    def seek_to(seconds):
+        video.evaluate("""async (v,t) => {
+          v.pause();
+          await new Promise(done=>{
+            v.addEventListener('seeked',done,{once:true});
+            v.currentTime=t;
+          });
+        }""", seconds)
+
+    video.evaluate("v => {v.src='dark-scene.webm';v.load()}")
+    page.wait_for_function("document.querySelector('video').readyState >= 2")
+    seek_to(0.5)
+    page.wait_for_timeout(2300)  # Allow three detector samples on the bright scene.
+    check_pixels(video, after, "first crop on replacement media")
+    crop = video.evaluate("v=>v.style.getPropertyValue('object-view-box')")
+    seek_to(5.5)
+    for _ in range(8):
+        page.wait_for_timeout(450)
+        assert video.evaluate("v=>v.style.getPropertyValue('object-view-box')") == crop, "dark scene changed a locked crop"
+    video.evaluate("v=>{v.src='corners.webm';v.load();return v.play()}")
+    check_pixels(video, {(100,15):(255,0,0), (540,255):(255,255,0)}, "new source releases crop lock")
     page.reload()
     check_pixels(video, after, "remember Auto after reload")
     page.keyboard.press("Alt+Shift+KeyZ")

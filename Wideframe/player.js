@@ -3,6 +3,15 @@
   const site='site:'+location.hostname;
   let s={...defaults},v=null,restores=new Map(),surface,svg,sharpNode,toneNode;
   let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
+  const cropLocks=new WeakMap();
+  function newMedia(event){
+    cropLocks.delete(event.target);
+    if(event.target===v){
+      bars={x:0,y:0};candidate='';votes=0;lastSample=0;lastRect=null;
+    }
+  }
+  document.addEventListener('loadstart',newMedia,true);
+  document.addEventListener('emptied',newMedia,true);
   let lastRect, transition, compareSettings=null, speed='smooth';
   const durations={quick:300,smooth:720,off:0};
   let lastSample=0,dirty=false,lastChoice=0;
@@ -85,17 +94,23 @@
     for(const n of toneNode)n.setAttribute('tableValues',[0,.25,.5+s.highlights*.0005,.75+s.highlights*.0012,1].join(' '));
     return 'brightness('+s.brightness+'%) contrast('+s.contrast+'%) saturate('+(100+s.vibrance)+'%)'+(s.sharp||s.highlights?' url(#'+filterId+')':'');
   }
-  function sample(){
+  function sample(detectBars){
     if(blocked||v.readyState<2)return;
     if(v.mediaKeys){blocked=true;return;}
     try{
       pixels.drawImage(v,0,0,120,68);
       const data=pixels.getImageData(0,0,120,68).data;
-      const next=measureBars(data,120,68);
-      if(next&&(s.mode==='auto'||s.mode==='fill')){
-        const key=next.x+','+next.y;
-        votes=key===candidate?votes+1:1;candidate=key;
-        if(votes>=3)bars=next;
+      if(detectBars){
+        const next=measureBars(data,120,68);
+        if(next){
+          const key=next.x+','+next.y;
+          votes=key===candidate?votes+1:1;candidate=key;
+          if(votes>=3){
+            bars=next;
+            if(s.mode==='auto'&&(next.x||next.y))
+              cropLocks.set(v,{src:v.currentSrc,stream:v.srcObject,bars:next});
+          }
+        }
       }
       if(s.glow){
         let rgb=[0,0,0],n=0;
@@ -106,7 +121,7 @@
   }
   function update(force=false){
     if(!s.enabled)return;
-    if(force||performance.now()-lastChoice>900||!v?.isConnected){
+    if(force||performance.now()-lastChoice>900||!v?.isConnected||source!==v.currentSrc){
       const next=choose()?.video??null;
       if(v!==next||source!==next?.currentSrc){clear();v=next;source=v?.currentSrc;}
       lastChoice=performance.now();
@@ -125,8 +140,14 @@
     const r=v.getBoundingClientRect();if(!r.width||!r.height)return;
     const detect=s.mode==='auto'||s.mode==='fill';
     const beforeBars=bars, previousRect=lastRect;
-    const processing=detect||s.glow||s.mode==='elastic'||s.smooth;
-    if(processing&&performance.now()-lastSample>450){sample();lastSample=performance.now();}
+    let lock=s.mode==='auto'?cropLocks.get(v):null;
+    if(lock && (lock.src!==v.currentSrc || lock.stream!==v.srcObject)){
+      cropLocks.delete(v);lock=null;bars={x:0,y:0};candidate='';votes=0;
+    }
+    if(lock)bars=lock.bars;
+    const detectBars=detect&&!lock;
+    const processing=detectBars||s.glow||s.mode==='elastic'||s.smooth;
+    if(processing&&performance.now()-lastSample>450){sample(detectBars);lastSample=performance.now();}
     const rect=framing(v,r.width,r.height,s,detect&&!blocked?bars:{x:0,y:0});
     lastRect=rect;
     const pct=(a,b)=>Math.max(0,100*a/b)+'%';
@@ -157,7 +178,7 @@
       transition?.stop();
       beginMotion(v,from,liveShape(v,rect,s,!!surface),!blocked&&!v.mediaKeys);
     }
-    status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Encoded bars detected and cropped':'Full picture · scanning for encoded bars'):'Framing active';
+    status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Crop locked for this video':'Full picture · scanning for encoded bars'):'Framing active';
     if(framingPanel){
       const note=framingPanel.querySelector('small');
       const text=s.mode==='elastic'&&!canDraw?'Uniform stretch active. This player limits elastic rendering.':'';
