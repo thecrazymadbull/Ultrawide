@@ -42,6 +42,9 @@
     for(const hit of stack){
       for(let el=hit;el && el!==document.body && !checked.has(el);el=el.parentElement){
         checked.add(el);
+        // A mode can expand the video to position:fixed inside its viewer.
+        // Only site-owned positioning may identify the viewer itself.
+        if(el===v && restores.has('position'))continue;
         const modal=el.matches('[role="dialog"],[aria-modal="true"],dialog[open]');
         if(!modal && getComputedStyle(el).position!=='fixed')continue;
         if(coversViewport(el)&&videosIn(el).length)return el;
@@ -49,8 +52,11 @@
     }
     // Some media routes use an ordinary layout container instead of a dialog.
     if(/\/(?:i\/videos?|status\/\d+\/video)(?:\/|$)/.test(location.pathname)){
-      const media=stack.find(el=>el.matches('video,[data-testid="videoPlayer"],[data-testid="videoComponent"]'));
-      if(media&&videosIn(media).length)return media;
+      for(const hit of stack){
+        const wrapper=hit.closest('[data-testid="videoPlayer"],[data-testid="videoComponent"]');
+        if(wrapper&&videosIn(wrapper).length)return wrapper;
+        if(hit.matches('video'))return hit;
+      }
     }
     return null;
   }

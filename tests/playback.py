@@ -192,6 +192,8 @@ def test_x_viewer(context):
     }""")
     controls = page.frame_locator('iframe[title="Wideframe controls"]')
     button = controls.get_by_role("button", name="Elastic stretch", exact=True)
+    frame = page.locator('iframe[title="Wideframe controls"]')
+    host = frame.evaluate_handle("f=>f.getRootNode().host")
     button.click()
     page.wait_for_function("document.querySelector('#expanded').style.objectFit === 'fill'")
     strength = controls.get_by_role("slider", name="Elastic strength")
@@ -206,9 +208,10 @@ def test_x_viewer(context):
     assert button.evaluate("b => getComputedStyle(b).backgroundColor") == "rgb(200, 201, 203)"
     # Without moving the pointer, click where the button was after auto-hide.
     # The now-transparent frame must release hit testing back to the player.
-    frame = page.locator('iframe[title="Wideframe controls"]')
-    host = frame.evaluate_handle("f=>f.getRootNode().host")
-    page.wait_for_function("h=>h.style.pointerEvents==='none'", arg=host, timeout=6500)
+    page.wait_for_function(
+        "h => !h.isConnected || (h.style.pointerEvents==='none' && h.style.opacity==='0')",
+        arg=host, timeout=6500)
+    assert host.evaluate("h=>h.isConnected"), "X rebuilt the fullscreen menu while idle"
     page.mouse.down()
     page.mouse.up()
     assert page.locator("#expanded").evaluate("v=>v.paused")
