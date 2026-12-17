@@ -218,7 +218,7 @@
     switcher.setAttribute('popover','manual');
     switcher.style.cssText='position:fixed!important;inset:16px 16px auto auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;z-index:2147483647;color-scheme:dark';
     const shell=switcher.attachShadow({mode:'open'});
-    const mount=isX?(fs.matches('video')?(fs.closest('dialog,[role="dialog"]')||document.body):fs):document.body;
+    const mount=fs.matches('video')?(fs.closest('dialog,[role="dialog"]')||document.body):fs;
     mount.append(switcher);
     let ui=shell, frame=null;
     if(isX){
@@ -397,5 +397,14 @@
     }
     update();
   },300);
-  document.addEventListener('fullscreenchange',()=>{transition?.stop();transition=null;fullscreenControls();update(true);});
+  document.addEventListener('fullscreenchange',()=>{
+    transition?.stop();transition=null;
+    fullscreenControls();update(true);
+    if(document.fullscreenElement && switcher){
+      if(!isX && switcher.matches(':popover-open')){
+        switcher.hidePopover();switcher.showPopover();
+      }
+      reveal();
+    }
+  });
 })();
