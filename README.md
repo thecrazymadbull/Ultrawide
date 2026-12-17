@@ -24,7 +24,7 @@ Full usage notes are in [`Wideframe/START-HERE.txt`](Wideframe/START-HERE.txt).
 | --- | --- |
 | `Wideframe/` | The extension source. This folder is what gets packaged. |
 | `tests/` | Playwright playback test and video fixtures. |
-| `.github/workflows/` | CI: runs the tests, and publishes a release when a version tag is pushed. |
+| `.github/workflows/` | CI: runs the tests, and publishes a release when `main` has a new version. |
 
 ## Running the tests
 
@@ -38,13 +38,8 @@ python tests/playback.py
 
 1. Bump `version` in `Wideframe/manifest.json` (and the version line in
    `Wideframe/START-HERE.txt`).
-2. Commit and push to `main`.
-3. Tag and push the tag, for example:
+2. Merge to `main`.
 
-   ```
-   git tag v1.6.3
-   git push origin v1.6.3
-   ```
-
-The workflow runs the tests, checks the tag matches the manifest version, and
-publishes a GitHub Release with `Wideframe-<version>.zip` attached.
+The workflow runs the tests, and if no release exists yet for that version it
+creates the `v<version>` tag and a GitHub Release with `Wideframe-<version>.zip`
+attached.
