@@ -35,6 +35,19 @@
     return r.left<=innerWidth*.08 && r.right>=innerWidth*.92 &&
       r.top<=innerHeight*.08 && r.bottom>=innerHeight*.92;
   }
+  // Fullscreen and viewer detection only accept a real, visible video: it has
+  // decoded frames and covers a meaningful part of the screen. This keeps
+  // Wideframe off image viewers and galleries that merely contain a hidden,
+  // unloaded or tiny unrelated <video> element.
+  function isMainVideo(video){
+    if(!video.videoWidth||!video.videoHeight)return false;
+    const cs=getComputedStyle(video);
+    if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)return false;
+    const b=video.getBoundingClientRect();
+    const w=Math.min(innerWidth,b.right)-Math.max(0,b.left);
+    const h=Math.min(innerHeight,b.bottom)-Math.max(0,b.top);
+    return w>0&&h>0&&w*h>=innerWidth*innerHeight*.1;
+  }
   function videosIn(root){
     if(root.matches?.('video'))return [root];
     return Array.from(root.querySelectorAll('video')).concat(
@@ -42,7 +55,7 @@
   }
   function viewerRoot(){
     const fs=document.fullscreenElement;
-    if(fs)return videosIn(fs).length?fs:null;
+    if(fs)return videosIn(fs).some(isMainVideo)?fs:null;
     if(!isX)return null;
     // X can open a viewport-sized media viewer without a Fullscreen API event.
     // Walk from the foreground content so a feed video behind it cannot win.
@@ -56,26 +69,27 @@
         if(el===v && restores.has('position'))continue;
         const modal=el.matches('[role="dialog"],[aria-modal="true"],dialog[open]');
         if(!modal && getComputedStyle(el).position!=='fixed')continue;
-        if(coversViewport(el)&&videosIn(el).length)return el;
+        if(coversViewport(el)&&videosIn(el).some(isMainVideo))return el;
       }
     }
     // Some media routes use an ordinary layout container instead of a dialog.
     if(/\/(?:i\/videos?|status\/\d+\/video)(?:\/|$)/.test(location.pathname)){
       for(const hit of stack){
         const wrapper=hit.closest('[data-testid="videoPlayer"],[data-testid="videoComponent"]');
-        if(wrapper&&videosIn(wrapper).length)return wrapper;
-        if(hit.matches('video'))return hit;
+        if(wrapper&&videosIn(wrapper).some(isMainVideo))return wrapper;
+        if(hit.matches('video')&&isMainVideo(hit))return hit;
       }
     }
     return null;
   }
   function choose(){
     const root=document.fullscreenElement || (viewer?.isConnected && viewer) || document;
-    const videos=videosIn(root).map(video=>{
+    const inViewer=root!==document;
+    const videos=videosIn(root).filter(video=>!inViewer||isMainVideo(video)).map(video=>{
       const b=video.getBoundingClientRect();
       const area=Math.max(0,Math.min(innerWidth,b.right)-Math.max(0,b.left))*Math.max(0,Math.min(innerHeight,b.bottom)-Math.max(0,b.top));
-      return {video,score:area*(video.paused?1:2)};
-    }).sort((a,b)=>b.score-a.score);
+      return {video,score:area*(video.paused?1:2),loaded:video.videoWidth>0};
+    }).sort((a,b)=>(b.loaded-a.loaded)||b.score-a.score);
     return videos[0]?.score?videos[0]:null;
   }
   function filter(){
