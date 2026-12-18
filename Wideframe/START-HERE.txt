@@ -1,4 +1,4 @@
-WIDEFRAME 1.6.3 | Personal ultrawide video controls
+WIDEFRAME 1.6.4 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -70,3 +70,7 @@ analytics or remote code. Video processing happens in the tab.
 Hold the backtick key (above Tab on a US keyboard) to preview Original.
 Release to restore your framing. Open Frame > Transition speed for Smooth,
 Quick or Off. This preference applies across sites.
+
+VIDEO ONLY
+Wideframe only acts on real, visible video. Fullscreen images and image
+galleries are left alone, even if the page also holds a hidden or tiny video.
