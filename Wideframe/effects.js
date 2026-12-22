@@ -28,6 +28,11 @@ function measureBars(p,w,h) {
 // Compute the visible source rectangle in intrinsic video pixels.
 function framing(v,w,h,s,bars) {
   const vw=v.videoWidth,vh=v.videoHeight;
+  // Remove bars only preserves the complete source width and never inherits
+  // zoom or pan from another mode. Dark side scenery is not a crop target.
+  if(s.mode==='auto')return {
+    x:0,y:vh*bars.y,w:vw,h:vh*(1-bars.y-(bars.bottom??bars.y))
+  };
   let cw=vw*(1-2*bars.x),ch=vh*(1-bars.y-(bars.bottom??bars.y));
   const baseW=cw,baseH=ch;
   if(['fill','ratio'].includes(s.mode)){

@@ -4,8 +4,8 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(new URL('../Wideframe/effects.js', `file://${__filename}`), 'utf8');
 const context = vm.createContext({ document: { hidden: false } });
-vm.runInContext(`${source}\nglobalThis.api={renderSize,RenderBudget,elasticPoint,subtitleInBar};`, context);
-const { renderSize, RenderBudget, elasticPoint, subtitleInBar } = context.api;
+vm.runInContext(`${source}\nglobalThis.api={framing,renderSize,RenderBudget,elasticPoint,subtitleInBar};`, context);
+const { framing, renderSize, RenderBudget, elasticPoint, subtitleInBar } = context.api;
 
 function close(actual, expected, epsilon = 0.000001) {
   assert.ok(Math.abs(actual - expected) < epsilon, `${actual} != ${expected}`);
@@ -51,3 +51,13 @@ assert.equal(subtitleInBar(pixels, w, h, 0.1), true, 'detects multiple bright su
 assert.equal(subtitleInBar(pixels, w, h, 0), false, 'does not scan when there is no lower bar');
 
 console.log('PASS: adaptive render size, elastic mapping, and subtitle bar detection');
+
+// A dark scene may resemble side bars and old settings may contain zoom.
+// Auto must still retain both side markers and the full source width.
+const auto = framing({videoWidth:1920,videoHeight:1080},3440,1440,
+  {mode:'auto',zoom:180,x:70,y:-40},{x:0.15,y:0.1});
+assert.equal(auto.x,0);
+assert.equal(auto.w,1920);
+assert.equal(auto.y,108);
+assert.equal(auto.h,864);
+console.log('PASS: Remove bars only preserves full width despite side detections and saved zoom');

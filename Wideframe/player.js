@@ -1,7 +1,7 @@
 (()=>{
   if(window.frameElement?.hasAttribute('data-wideframe-controls'))return;
   const site='site:'+location.hostname;
-  let s={...defaults},v=null,restores=new Map(),surface,svg,sharpNode,toneNode;
+  let s={...defaults},v=null,restores=new Map(),appliedStyles=new Map(),surface,svg,sharpNode,toneNode;
   let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
   const cropLocks=new WeakMap();
   function newMedia(event){
@@ -18,15 +18,45 @@
   const probe=document.createElement('canvas');probe.width=120;probe.height=68;
   const pixels=probe.getContext('2d',{willReadFrequently:true});
   const filterId='wideframe-'+crypto.getRandomValues(new Uint32Array(1))[0];
+  function rememberSiteStyles(){
+    if(!v)return;
+    for(const [key,ours] of appliedStyles){
+      const value=v.style.getPropertyValue(key),priority=v.style.getPropertyPriority(key);
+      if(value!==ours || priority!=='important')restores.set(key,[value,priority]);
+    }
+  }
   function styled(key,val){
+    rememberSiteStyles();
     if(!restores.has(key))restores.set(key,[v.style.getPropertyValue(key),v.style.getPropertyPriority(key)]);
+    appliedStyles.set(key,val);
     if(v.style.getPropertyValue(key)!==val||v.style.getPropertyPriority(key)!=='important')v.style.setProperty(key,val,'important');
   }
   function clear(){
     lastRect=null;
     surface?.stop();surface=null;svg?.remove();svg=null;
+    rememberSiteStyles();
     if(v)for(const [k,[val,p]] of restores)val?v.style.setProperty(k,val,p):v.style.removeProperty(k);
-    restores.clear();bars={x:0,y:0};candidate='';votes=0;blocked=false;lastSample=0;probe.width=120;
+    restores.clear();appliedStyles.clear();bars={x:0,y:0};candidate='';votes=0;blocked=false;lastSample=0;probe.width=120;
+  }
+  function refreshOriginalLayout(){
+    if(s.enabled || !v?.isConnected)return;
+    // Ask responsive players to recompute their native layout after relinquishing
+    // our overrides. YouTube may have cached its pre-fullscreen inline geometry.
+    window.dispatchEvent(new Event('resize'));
+    const player=v.closest('#movie_player,.html5-video-player');
+    const fs=document.fullscreenElement;
+    if(!player || !fs?.contains(player) || getComputedStyle(v).position!=='absolute')return;
+    const scale=Math.min(player.clientWidth/v.videoWidth,player.clientHeight/v.videoHeight);
+    if(!Number.isFinite(scale) || scale<=0)return;
+    const width=v.videoWidth*scale,height=v.videoHeight*scale;
+    const left=(player.clientWidth-width)/2,top=(player.clientHeight-height)/2;
+    const box=v.getBoundingClientRect(),parent=player.getBoundingClientRect();
+    if(Math.abs(box.width-width)>2 || Math.abs(box.height-height)>2 ||
+       Math.abs(box.left-parent.left-left)>2 || Math.abs(box.top-parent.top-top)>2){
+      // Use the current fullscreen player, never the dimensions from when the
+      // extension was first enabled. These are the site's native contain bounds.
+      Object.assign(v.style,{width:width+'px',height:height+'px',left:left+'px',top:top+'px'});
+    }
   }
   const isX=/(^|\.)(x|twitter)\.com$/.test(location.hostname);
   let viewer=null;
@@ -108,7 +138,8 @@
       pixels.drawImage(v,0,0,120,68);
       const data=pixels.getImageData(0,0,120,68).data;
       if(detectBars){
-        const next=measureBars(data,120,68);
+        let next=measureBars(data,120,68);
+        if(next && s.mode==='auto')next={x:0,y:next.y};
         if(next){
           const key=next.x+','+next.y;
           votes=key===candidate?votes+1:1;candidate=key;
@@ -366,7 +397,7 @@
     document.addEventListener('pointermove',reveal,capture);
   }
   function apply(next,knownBars){
-    clear();if(knownBars)bars=knownBars;s={...defaults,...next};status=s.enabled?'Looking for video':'Original picture';syncMenu();update(true);
+    clear();if(knownBars)bars=knownBars;s={...defaults,...next};status=s.enabled?'Looking for video':'Original picture';syncMenu();update(true);refreshOriginalLayout();
   }
   const ready=chrome.storage.sync.get([site,'transitionSpeed']).then(data=>{speed=data.transitionSpeed||'smooth';if(!dirty)apply(data[site]||{});});
   chrome.storage.onChanged.addListener((changes,area)=>{
@@ -442,7 +473,7 @@
   },300);
   document.addEventListener('fullscreenchange',()=>{
     transition?.stop();transition=null;
-    fullscreenControls();update(true);
+    fullscreenControls();update(true);refreshOriginalLayout();
     if(document.fullscreenElement && switcher){
       if(!isX && switcher.matches(':popover-open')){
         switcher.hidePopover();switcher.showPopover();

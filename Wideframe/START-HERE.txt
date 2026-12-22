@@ -1,4 +1,4 @@
-WIDEFRAME 2.0.0 | Personal ultrawide video controls
+WIDEFRAME 2.0.2 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -17,7 +17,8 @@ The settings are remembered per video host. Alt+Shift+Z toggles the
 original picture in the focused player frame. Reset site restores defaults.
 
 FRAME
-Auto keeps the full picture and looks for symmetric near-black bars
+Auto preserves the complete picture width, ignores saved zoom and pan,
+and looks for symmetric top and bottom near-black bars
 encoded into the picture. It waits for three consistent samples before
 changing the crop. Once confirmed, the crop stays fixed for the current
 video, including during dark scenes, fades and seeks. A new video is
