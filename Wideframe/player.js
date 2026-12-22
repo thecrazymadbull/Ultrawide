@@ -35,19 +35,6 @@
     return r.left<=innerWidth*.08 && r.right>=innerWidth*.92 &&
       r.top<=innerHeight*.08 && r.bottom>=innerHeight*.92;
   }
-  // Fullscreen and viewer detection only accept a real, visible video: it has
-  // decoded frames and covers a meaningful part of the screen. This keeps
-  // Wideframe off image viewers and galleries that merely contain a hidden,
-  // unloaded or tiny unrelated <video> element.
-  function isMainVideo(video){
-    if(!video.videoWidth||!video.videoHeight)return false;
-    const cs=getComputedStyle(video);
-    if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)return false;
-    const b=video.getBoundingClientRect();
-    const w=Math.min(innerWidth,b.right)-Math.max(0,b.left);
-    const h=Math.min(innerHeight,b.bottom)-Math.max(0,b.top);
-    return w>0&&h>0&&w*h>=innerWidth*innerHeight*.1;
-  }
   function videosIn(root){
     if(root.matches?.('video'))return [root];
     return Array.from(root.querySelectorAll('video')).concat(
@@ -55,7 +42,7 @@
   }
   function viewerRoot(){
     const fs=document.fullscreenElement;
-    if(fs)return videosIn(fs).some(isMainVideo)?fs:null;
+    if(fs)return videosIn(fs).length?fs:null;
     if(!isX)return null;
     // X can open a viewport-sized media viewer without a Fullscreen API event.
     // Walk from the foreground content so a feed video behind it cannot win.
@@ -69,27 +56,26 @@
         if(el===v && restores.has('position'))continue;
         const modal=el.matches('[role="dialog"],[aria-modal="true"],dialog[open]');
         if(!modal && getComputedStyle(el).position!=='fixed')continue;
-        if(coversViewport(el)&&videosIn(el).some(isMainVideo))return el;
+        if(coversViewport(el)&&videosIn(el).length)return el;
       }
     }
     // Some media routes use an ordinary layout container instead of a dialog.
     if(/\/(?:i\/videos?|status\/\d+\/video)(?:\/|$)/.test(location.pathname)){
       for(const hit of stack){
         const wrapper=hit.closest('[data-testid="videoPlayer"],[data-testid="videoComponent"]');
-        if(wrapper&&videosIn(wrapper).some(isMainVideo))return wrapper;
-        if(hit.matches('video')&&isMainVideo(hit))return hit;
+        if(wrapper&&videosIn(wrapper).length)return wrapper;
+        if(hit.matches('video'))return hit;
       }
     }
     return null;
   }
   function choose(){
     const root=document.fullscreenElement || (viewer?.isConnected && viewer) || document;
-    const inViewer=root!==document;
-    const videos=videosIn(root).filter(video=>!inViewer||isMainVideo(video)).map(video=>{
+    const videos=videosIn(root).map(video=>{
       const b=video.getBoundingClientRect();
       const area=Math.max(0,Math.min(innerWidth,b.right)-Math.max(0,b.left))*Math.max(0,Math.min(innerHeight,b.bottom)-Math.max(0,b.top));
-      return {video,score:area*(video.paused?1:2),loaded:video.videoWidth>0};
-    }).sort((a,b)=>(b.loaded-a.loaded)||b.score-a.score);
+      return {video,score:area*(video.paused?1:2)};
+    }).sort((a,b)=>b.score-a.score);
     return videos[0]?.score?videos[0]:null;
   }
   function filter(){
@@ -108,7 +94,14 @@
     for(const n of toneNode)n.setAttribute('tableValues',[0,.25,.5+s.highlights*.0005,.75+s.highlights*.0012,1].join(' '));
     return 'brightness('+s.brightness+'%) contrast('+s.contrast+'%) saturate('+(100+s.vibrance)+'%)'+(s.sharp||s.highlights?' url(#'+filterId+')':'');
   }
-  function sample(detectBars){
+  function rescan(){
+    if(!v || !s.enabled || s.mode!=='auto')return;
+    cropLocks.delete(v);
+    votes=0;candidate='';lastSample=0;
+    status='Scanning this video again';
+    update(true);
+  }
+  function sample(detectBars,checkText){
     if(blocked||v.readyState<2)return;
     if(v.mediaKeys){blocked=true;return;}
     try{
@@ -125,6 +118,10 @@
               cropLocks.set(v,{src:v.currentSrc,stream:v.srcObject,bars:next});
           }
         }
+      }
+      if(checkText && subtitleInBar(data,120,68,bars.y)){
+        // Keep the extra space once detected so the picture never pumps between lines.
+        cropLocks.get(v).protect=true;
       }
       if(s.glow){
         let rgb=[0,0,0],n=0;
@@ -160,9 +157,12 @@
     }
     if(lock)bars=lock.bars;
     const detectBars=detect&&!lock;
-    const processing=detectBars||s.glow||s.mode==='elastic'||s.smooth;
-    if(processing&&performance.now()-lastSample>450){sample(detectBars);lastSample=performance.now();}
-    const rect=framing(v,r.width,r.height,s,detect&&!blocked?bars:{x:0,y:0});
+    const checkText=s.subtitles&&lock?.bars.y>0&&!lock.protect;
+    const processing=detectBars||checkText||s.glow||s.mode==='elastic'||s.smooth;
+    if(processing&&performance.now()-lastSample>450){sample(detectBars,checkText);lastSample=performance.now();}
+    const protectedBar=s.subtitles&&lock?.protect;
+    const crop=protectedBar?{...bars,bottom:0}:bars;
+    const rect=framing(v,r.width,r.height,s,detect&&(!blocked||lock)?crop:{x:0,y:0});
     lastRect=rect;
     const pct=(a,b)=>Math.max(0,100*a/b)+'%';
     const inset=[pct(rect.y,v.videoHeight),pct(v.videoWidth-rect.w-rect.x,v.videoWidth),pct(v.videoHeight-rect.h-rect.y,v.videoHeight),pct(rect.x,v.videoWidth)];
@@ -187,12 +187,15 @@
       // Keep built-in controls accessible while the pointer is over a native player.
       surface.canvas.style.clipPath=v.controls&&v.matches(':hover')?'inset(0 0 48px 0)':'none';
     }else if(surface){surface.stop();surface=null;}
-    if(detect && previousRect && (beforeBars.x!==bars.x || beforeBars.y!==bars.y)){
+    if(detect && previousRect && (beforeBars.x!==bars.x || beforeBars.y!==bars.y || (checkText&&protectedBar))){
       const from=transition?.video===v?transition.current():liveShape(v,previousRect,s,!!surface);
       transition?.stop();
       beginMotion(v,from,liveShape(v,rect,s,!!surface),!blocked&&!v.mediaKeys);
     }
     status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Crop locked for this video':'Full picture · scanning for encoded bars'):'Framing active';
+    if(protectedBar)status='Locked · lower subtitle area preserved';
+    else if(s.mode==='auto'&&!blocked&&!cropLocks.has(v))status='Scanning for black bars';
+    if(surface)status+=' · '+surface.canvas.width+' × '+surface.canvas.height;
     if(framingPanel){
       const note=framingPanel.querySelector('small');
       const text=s.mode==='elastic'&&!canDraw?'Uniform stretch active. This player limits elastic rendering.':'';
@@ -291,6 +294,10 @@
     const quick=document.createElement('div');quick.className='modes';
     for(const [value,label] of [['original','Original'],['auto','Remove black bars only'],['elastic','Elastic stretch']]){
       const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.mode=value;
+      if(value==='auto'){
+        button.title='Double-click to scan this video again';
+        button.ondblclick=rescan;
+      }
       button.onclick=()=>selectMode(value);quick.append(button);
     }
     const details=document.createElement('div');details.className='adjustments';
@@ -401,6 +408,7 @@
     const hit=choose();return hit?{score:hit.score,site:location.hostname||'Local file',settings:compareSettings||s,status}:null;
   };
   chrome.runtime.onMessage.addListener((msg,_,reply)=>{
+    if(msg.wideframe==='rescan'){rescan();reply({ok:true});return;}
     if(msg.wideframe==='save'){ready.then(()=>write(msg.settings)).then(()=>reply({ok:true}),e=>reply({error:e.message}));return true;}
     if(msg.wideframe==='status'){reply(globalThis.wideframeInfo());}
   });

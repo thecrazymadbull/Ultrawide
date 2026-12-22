@@ -49,7 +49,7 @@ function morphFraming(video, from, to, steadySurface, panel, readable, duration)
   const layer=new FrameSurface(video);
   let start,last=from,resolve,stopped=false,finishFrame;
   const finished=new Promise(done=>{resolve=done;});
-  layer.s={smooth:false};
+  layer.s={smooth:false,quality:steadySurface?.s.quality||'auto'};
   layer.rect=to;
   layer.displayBounds=bounds;
   layer.shapeAt=now=>{

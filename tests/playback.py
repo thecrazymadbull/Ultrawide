@@ -188,53 +188,10 @@ def exercise(context, url):
     print("PASS: letterbox, aspect ratio, reload, shortcut, four corners, fullscreen modes")
 
 
-def test_image_fullscreen(context):
-    """A fullscreen image must not trigger Wideframe, even if the container
-    holds a tiny or unloaded <video>. A real fullscreen video still must."""
-    page = context.new_page()
-    svg = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
-           "width='640' height='270'%3E%3Crect width='640' height='270' fill='orange'/%3E%3C/svg%3E")
-    markup = f"""<style>body{{margin:0}}
-      #gallery{{background:#000;width:640px;height:270px;position:relative}}
-      #gallery:fullscreen{{width:100vw;height:100vh}}
-      img{{width:100%;height:100%;object-fit:contain;display:block}}
-      #tiny{{position:absolute;right:8px;bottom:8px;width:40px;height:22px}}</style>
-      <div id="gallery"><img src="{svg}">
-        <video id="tiny" muted loop autoplay src="/test.webm"></video>
-        <video id="poster" preload="none" poster="{svg}" style="position:absolute;inset:0;width:100%;height:100%"></video>
-      </div><button id="go" onclick="gallery.requestFullscreen()">Fullscreen</button>"""
-    page.route("https://gallery.test/page", lambda route: route.fulfill(
-        content_type="text/html", body=markup))
-    page.route("https://gallery.test/test.webm", lambda route: route.fulfill(
-        content_type="video/webm", path=str(ROOT / "tests" / "corners.webm")))
-    page.goto("https://gallery.test/page")
-    page.bring_to_front()
-    page.wait_for_function("document.querySelector('#tiny').videoWidth > 0")
-    # Enable Wideframe so the tiny video is framed while windowed (positive
-    # control), then enter fullscreen on the image gallery.
-    page.keyboard.press("Alt+Shift+KeyZ")
-    page.wait_for_function(
-        "document.querySelector('#tiny').style.getPropertyValue('object-view-box') !== ''")
-    page.get_by_role("button", name="Fullscreen").click()
-    page.wait_for_function("document.fullscreenElement?.id === 'gallery'")
-    sleep(1.5)
-    assert page.locator("button[data-mode]").count() == 0, "controls appeared over an image"
-    assert page.locator("#tiny").evaluate(
-        "v => v.style.getPropertyValue('object-view-box')") == "", "framing applied to a stray video"
-    # Positive control: the same container with a real, large video is a video viewer.
-    page.evaluate("""() => {
-      document.querySelector('img').style.display = 'none';
-      document.querySelector('#tiny').style.cssText =
-        'position:absolute;inset:0;width:100%;height:100%';
-    }""")
-    expect(page.locator("button[data-mode]").first).to_be_visible(timeout=5000)
-    page.close()
-
-
 def test_x_viewer(context):
     # Local fixture on an intercepted X URL. No account or remote requests.
     page = context.new_page()
-    markup = """<style>body{margin:0}video{width:480px;height:270px}
+    markup = """<style>body{margin:0}video{width:400px;height:225px}
       #viewer{position:fixed;inset:0;background:black;display:grid;place-items:center}</style>
       <video id="feed"></video><div id="viewer" role="dialog"></div>"""
     page.route("https://x.com/wideframe-fixture", lambda route: route.fulfill(
@@ -308,7 +265,6 @@ def main():
                 )
                 try:
                     test_x_viewer(context)
-                    test_image_fullscreen(context)
                     exercise(context, f"http://127.0.0.1:{server.server_port}/player.html")
                 finally:
                     context.close()

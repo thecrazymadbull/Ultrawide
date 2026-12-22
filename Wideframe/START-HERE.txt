@@ -1,4 +1,4 @@
-WIDEFRAME 1.6.4 | Personal ultrawide video controls
+WIDEFRAME 2.0.0 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -19,9 +19,14 @@ original picture in the focused player frame. Reset site restores defaults.
 FRAME
 Auto keeps the full picture and looks for symmetric near-black bars
 encoded into the picture. It waits for three consistent samples before
-changing the crop. Very dark scenes retain the last confirmed crop.
-Once Auto confirms bars, it locks that crop for the current video, including
-during dark scenes, fades and seeks. A new video is measured separately.
+changing the crop. Once confirmed, the crop stays fixed for the current
+video, including during dark scenes, fades and seeks. A new video is
+measured separately. Use Scan for black bars again to recalibrate the
+current video after a source or scene change.
+Protect burned-in subtitles checks the lower encoded bar for subtitle-like
+strokes. When found, it keeps the lower bar visible while preserving the
+confirmed top crop. The detector is a visual heuristic, so check the picture
+after enabling it on videos with graphics near the bottom.
 Fill screen detects bars and also crops the picture to fit the player.
 In fullscreen, move your pointer to reveal the framing menu at the upper right.
 Zoom to fill covers the whole player by cropping. Elastic stretch has an
@@ -42,8 +47,11 @@ colors for a glow. Some player containers clip the glow.
 Motion smoothing estimates local optical flow between consecutive frames
 and outputs intermediate images on the browser's animation clock. It adds
 roughly one source-frame delay. Fast cuts can show ghosting. The fallback
-uses frame blending if WebGL is unavailable. Effects render at up to 1080p
-source resolution. Turn smoothing off for minimum latency.
+uses frame blending if WebGL is unavailable. Adaptive quality starts at up
+to 4K and lowers the render budget when playback reports sustained dropped
+frames. High keeps the 4K budget; Performance caps the long edge at 1080p.
+Source frames and the effect surface are capped to limit memory use on large
+screens. Turn smoothing off for minimum latency.
 Elastic and motion use a separate rendering surface. On native players,
 the lower control strip stays accessible when hovering. Framing changes reshape the playing picture over 720 milliseconds. System reduced-motion preferences skip
 the animation. The fullscreen panel displays the installed version.
@@ -70,7 +78,3 @@ analytics or remote code. Video processing happens in the tab.
 Hold the backtick key (above Tab on a US keyboard) to preview Original.
 Release to restore your framing. Open Frame > Transition speed for Smooth,
 Quick or Off. This preference applies across sites.
-
-VIDEO ONLY
-Wideframe only acts on real, visible video. Fullscreen images and image
-galleries are left alone, even if the page also holds a hidden or tiny video.

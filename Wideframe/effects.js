@@ -28,7 +28,7 @@ function measureBars(p,w,h) {
 // Compute the visible source rectangle in intrinsic video pixels.
 function framing(v,w,h,s,bars) {
   const vw=v.videoWidth,vh=v.videoHeight;
-  let cw=vw*(1-2*bars.x),ch=vh*(1-2*bars.y);
+  let cw=vw*(1-2*bars.x),ch=vh*(1-bars.y-(bars.bottom??bars.y));
   const baseW=cw,baseH=ch;
   if(['fill','ratio'].includes(s.mode)){
     const r=s.mode==='ratio'?s.ratio:w/h;
@@ -37,12 +37,77 @@ function framing(v,w,h,s,bars) {
   cw/=s.zoom/100;ch/=s.zoom/100;
   return {x:vw*bars.x+(baseW-cw)*(s.x+100)/200,y:vh*bars.y+(baseH-ch)*(s.y+100)/200,w:cw,h:ch};
 }
+// Render at the display's pixel density, within the selected canvas budget.
+function renderSize(width,height,limit){
+  const scale=Math.min(1,limit/Math.max(width,height),limit*9/16/Math.min(width,height));
+  return [Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale))];
+}
+
+class RenderBudget {
+  constructor(){
+    this.level=2;
+    this.good=0;
+    this.limit=3840;
+  }
+  sample(video,now,mode){
+    if(mode!=='auto'){
+      this.limit=mode==='eco'?1920:3840;
+      return;
+    }
+    if(video.paused || video.seeking || document.hidden){
+      this.baseline=null;
+      return;
+    }
+    const q=video.getVideoPlaybackQuality();
+    if(!this.baseline){this.baseline=q;this.start=now;return;}
+    if(now-this.start<3000)return;
+    const total=q.totalVideoFrames-this.baseline.totalVideoFrames;
+    const lost=q.droppedVideoFrames-this.baseline.droppedVideoFrames;
+    this.baseline=q;this.start=now;
+    if(total<24)return;
+    if(lost/total>.04){
+      this.level=Math.max(0,this.level-1);
+      this.good=0;
+    }else{
+      this.good=lost/total<.01?this.good+1:0;
+      if(this.good>=5){this.level=Math.min(2,this.level+1);this.good=0;}
+    }
+    this.limit=[1920,2560,3840][this.level];
+  }
+}
+
+// At full strength the central third stays proportional. The outer segments
+// ease into the stretch with a continuous slope at both boundaries.
+function elasticPoint(u,central){
+  const a=2*u-1;
+  const edge=Math.max(0,(Math.abs(a)-1/3)*1.5);
+  return (1+central*a+(1-central)*Math.sign(a)*edge*edge)/2;
+}
+
+// Look for several narrow high-contrast strokes in the lower encoded bar.
+function subtitleInBar(data,w,h,bar){
+  let rows=0;
+  for(let y=Math.ceil((1-bar)*h)+1;y<h;y++){
+    let bright=0,strokes=0,previous=false;
+    for(let x=Math.floor(.12*w);x<.88*w;x++){
+      const offset=(y*w+x)*4;
+      const lit=data[offset]+data[offset+1]+data[offset+2]>310;
+      if(lit&&!previous)strokes++;
+      if(lit)bright++;
+      previous=lit;
+    }
+    if(strokes>=4 && bright<w*.5 && ++rows>=2)return true;
+  }
+  return false;
+}
+
 class FrameSurface {
   constructor(v) {
     this.v=v;this.canvas=document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden','true');
     this.ctx=this.canvas.getContext('2d');
     this.frames=[document.createElement('canvas'),document.createElement('canvas')];
+    this.budget=new RenderBudget();
     this.last=0;this.period=42;this.count=0;
   }
   start(){
@@ -51,8 +116,8 @@ class FrameSurface {
     const capture=(now,meta)=>{
       this.cb=this.v.requestVideoFrameCallback(capture);
       const f=this.frames[this.count%2],v=this.v;
-      const scale=Math.min(1,1920/v.videoWidth,1080/v.videoHeight);
-      const w=Math.round(v.videoWidth*scale),h=Math.round(v.videoHeight*scale);
+      this.budget.sample(v,now,this.s.quality||'auto');
+      const [w,h]=renderSize(v.videoWidth,v.videoHeight,this.budget.limit);
       if(!w||!h)return;
       if(f.width!==w||f.height!==h){f.width=w;f.height=h;}
       f.getContext('2d').drawImage(v,0,0,w,h);
@@ -71,7 +136,7 @@ class FrameSurface {
       const origin=c.getBoundingClientRect();
       c.style.left=(r.left-origin.left)+'px';c.style.top=(r.top-origin.top)+'px';
       c.style.width=r.width+'px';c.style.height=r.height+'px';
-      const w=Math.max(1,Math.min(1920,Math.round(r.width))),h=Math.max(1,Math.round(w*r.height/Math.max(1,r.width)));
+      const [w,h]=renderSize(r.width*devicePixelRatio,r.height*devicePixelRatio,this.budget.limit);
       if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
       const newest=this.frames[(this.count-1)%2],old=this.frames[this.count%2];
       const t=this.s.smooth&&!v.paused&&this.count>1?Math.min(1,Math.max(0,(now-this.last)/this.period)):1;
@@ -84,10 +149,11 @@ class FrameSurface {
         const dx=(w-dw)/2+(shape.offsetX||0)*w,dy=(h-dh)/2+(shape.offsetY||0)*h;
         if(shape.warp<0.000001){ctx.drawImage(f,x,y,sw,sh,dx,dy,dw,dh);return;}
         const central=1-shape.warp/shape.dw;
-        const curve=u=>{const a=2*u-1;return (1+central*a+(1-central)*a*a*a)/2;};
-        for(let i=0;i<64;i++){
-          const left=Math.round(dw*curve(i/64)),right=Math.round(dw*curve((i+1)/64));
-          if(right>left)ctx.drawImage(f,x+sw*i/64,y,sw/64,sh,dx+left,dy,right-left,dh);
+        const curve=u=>elasticPoint(u,central);
+        const strips=Math.max(64,Math.ceil(dw/16));
+        for(let i=0;i<strips;i++){
+          const left=Math.round(dw*curve(i/strips)),right=Math.round(dw*curve((i+1)/strips));
+          if(right>left)ctx.drawImage(f,x+sw*i/strips,y,sw/strips,sh,dx+left,dy,right-left,dh);
         }
       };
       if(t<1&&!this.fallback){

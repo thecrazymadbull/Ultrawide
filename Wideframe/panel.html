@@ -1,10 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Wideframe</title><link rel="stylesheet" href="panel.css"></head><body>
-<header><span class="mark" aria-hidden="true">◧</span><h1>Wideframe <small>1.6.4</small></h1><label class="power"><input id="enabled" type="checkbox"><span>Enabled</span></label></header>
+<header><span class="mark" aria-hidden="true">◧</span><h1>Wideframe <small>2.0.0</small></h1><label class="power"><input id="enabled" type="checkbox"><span>Enabled</span></label></header>
 <div class="site" id="site">Finding player…</div>
 <nav aria-label="Controls"><button data-tab="frame" class="current">Frame</button><button data-tab="picture">Picture</button><button data-tab="profiles">Profiles</button></nav>
 <main><section id="frame"><label class="caption" for="mode">Framing mode</label><select id="mode"><option value="auto">Remove black bars only (Auto)</option><option value="fit">Fit · show entire picture</option><option value="fill">Zoom to fill</option><option value="stretch">Stretch · use entire player</option><option value="elastic">Elastic stretch</option><option value="custom">Custom framing</option><option value="ratio">Crop to aspect ratio</option></select>
 <div id="ratioBox" hidden><label class="caption" for="ratio">Aspect ratio</label><select id="ratio"><option value="1.333333">4:3</option><option value="1.6">16:10</option><option value="1.777778">16:9</option><option value="1.85">1.85:1</option><option value="2.333333">21:9</option><option value="2.39">Cinema · 2.39:1</option><option value="3.555556">32:9</option></select></div>
+<div id="autoTools"><label class="toggle"><input id="subtitles" type="checkbox"> Protect burned-in subtitles</label>
+<button id="rescan">Scan for black bars again</button></div>
 <div id="geometry"></div><label class="caption" for="speed">Transition speed</label><select id="speed"><option value="smooth">Smooth · 0.72 seconds</option><option value="quick">Quick · 0.30 seconds</option><option value="off">Off</option></select><p>Hold the backtick key (&#96;) to compare with Original.</p></section>
-<section id="picture" hidden><div id="grading"></div><label class="toggle"><input id="smooth" type="checkbox"> Motion smoothing <small>Optical flow</small></label></section>
+<section id="picture" hidden><label class="caption" for="quality">Elastic stretch and motion quality</label>
+<select id="quality"><option value="auto">Adaptive · up to 4K</option><option value="high">High · up to 4K</option><option value="eco">Performance · up to 1080p</option></select>
+<div id="grading"></div><label class="toggle"><input id="smooth" type="checkbox"> Motion smoothing <small>Optical flow</small></label></section>
 <section id="profiles" hidden><div class="caption">Picture presets</div><div id="looks"></div><label class="caption" for="name">My profiles</label><div class="row"><input id="name" maxlength="36" placeholder="Profile name"><button id="save">Save</button></div><div id="custom"></div></section></main>
 <footer><span id="status" role="status">Ready</span><button id="reset">Reset site</button></footer><script src="settings.js"></script><script src="panel.js"></script></body></html>

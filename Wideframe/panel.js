@@ -7,9 +7,11 @@ const ranges=[
 function notice(message){$('status').textContent=message;noticeUntil=Date.now()+2500;}
 function display(){
   for(const [_,key,,,,unit] of ranges){$(key).value=s[key];$(key+'Value').value=s[key]+unit;}
-  for(const key of ['mode','ratio'])$(key).value=s[key];
-  for(const key of ['enabled','smooth'])$(key).checked=s[key];
+  for(const key of ['mode','ratio','quality'])$(key).value=s[key];
+  for(const key of ['enabled','smooth','subtitles'])$(key).checked=s[key];
   $('elastic').closest('label').hidden=s.mode!=='elastic';
+  $('autoTools').hidden=s.mode!=='auto';
+  $('rescan').disabled=!s.enabled;
   $('ratioBox').hidden=s.mode!=='ratio';
 }
 function send(settings){
@@ -30,8 +32,17 @@ for(const [group,key,title,min,max,unit] of ranges){
   $(group).append(label);$(key).oninput=()=>change({[key]:Number($(key).value)});
   $(key).onchange=flush;
 }
-for(const key of ['enabled','smooth'])$(key).onchange=()=>{change({[key]:$(key).checked},key!=='enabled');flush();};
-for(const key of ['mode','ratio'])$(key).onchange=()=>{change({[key]:key==='ratio'?Number($(key).value):$(key).value});flush();};
+for(const key of ['enabled','smooth','subtitles'])$(key).onchange=()=>{change({[key]:$(key).checked},key!=='enabled');flush();};
+for(const key of ['mode','ratio','quality'])$(key).onchange=()=>{
+  change({[key]:key==='ratio'?Number($(key).value):$(key).value},key!=='quality');flush();
+};
+$('rescan').onclick=async()=>{
+  flush();await queue;
+  try{
+    await chrome.tabs.sendMessage(tabId,{wideframe:'rescan'},{frameId});
+    notice('Scanning this video again');
+  }catch{notice('Reopen Wideframe on the playing video');}
+};
 $('reset').onclick=()=>{change(defaults,false);flush();};
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{
   for(const section of document.querySelectorAll('section'))section.hidden=section.id!==b.dataset.tab;

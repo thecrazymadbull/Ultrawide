@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Wideframe",
-  "version": "1.6.4",
+  "version": "2.0.0",
   "description": "Personal ultrawide video framing, picture controls and live effects.",
   "permissions": [
     "storage",
