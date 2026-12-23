@@ -93,3 +93,17 @@ assert.equal(pictureInCrop(scene(0,0,120,68),120,68,.12),true,'new picture detai
 assert.equal(pictureInCrop(scene(0,9,120,59),120,68,.12),false,'true letterbox keeps its lock');
 assert.equal(pictureInCrop(new Uint8ClampedArray(120*68*4),120,68,.12),false,'darkness cannot change the lock');
 console.log('PASS: dark scenery and sparse highlights preserved; old crop released only by visible detail');
+
+// Real dark movie: border-adjacent picture rows are dim, while detail is
+// spread across the interior. The old 75%-bright-boundary rule rejected it.
+const dimMovie=new Uint8ClampedArray(120*68*4);
+for(let y=9;y<59;y++)for(let x=0;x<120;x++){
+ const i=(y*120+x)*4;
+ const detail=y>22 && y<44 && x%15<4;
+ dimMovie[i]=detail?110:20;dimMovie[i+1]=detail?80:15;dimMovie[i+2]=10;
+}
+assert.ok(measureBars(dimMovie,120,68)?.y>0,'dark movie with real encoded bars must be cropped');
+// A few low-level codec outliers cannot defeat otherwise uniform black bands.
+for(let y=0;y<9;y++)for(const row of [y,67-y])dimMovie[(row*120+44)*4]=22;
+assert.ok(measureBars(dimMovie,120,68)?.y>0,'minor bar compression noise must be tolerated');
+console.log('PASS: dark movie letterbox and codec-noisy bars detected without a bright border');

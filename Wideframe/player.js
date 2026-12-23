@@ -175,8 +175,14 @@
         lastVoteTime=v.currentTime;
         let next=measureBars(data,120,68);
         if(next && s.mode==='auto')next={x:0,y:next.y};
-        if(!next){votes=0;candidate='';}
+        // An ambiguous dark frame contributes no evidence. It must not erase
+        // already observed matching borders from other playback positions.
         if(next){
+          if(votes && candidate){
+            const old=candidate.split(',').map(Number);
+            if(Math.abs(next.y-old[1])<=1/68 && next.y>0 && old[1]>0)
+              next={x:0,y:Math.min(next.y,old[1])};
+          }
           const key=next.x+','+next.y;
           votes=key===candidate?votes+1:1;candidate=key;
           if(votes>=3){

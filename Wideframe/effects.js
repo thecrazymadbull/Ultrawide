@@ -6,25 +6,31 @@ function measureBars(p,w,h) {
     let rows=0;
     for(let a=0;a<Math.floor(h*.22);a++){
       const y=reverse?h-1-a:a;
-      let lo=255,hi=0;
-      for(let x=1;x<w-1;x++){const value=peak(x,y);lo=Math.min(lo,value);hi=Math.max(hi,value);}
-      // Even a small highlight is evidence that this row contains real image.
-      if(hi>16 || hi-lo>6)break;
+      const values=[];
+      for(let x=1;x<w-1;x++)values.push(peak(x,y));
+      values.sort((a,b)=>a-b);
+      const low=values[Math.floor(values.length*.05)],high=values[Math.floor(values.length*.95)];
+      // Permit small compression noise in black bars, but preserve any genuine
+      // bright highlight and any textured/gradient dark picture row.
+      if(high>16 || high-low>6 || values[values.length-1]>28)break;
       rows++;
     }
-    if(rows<2 || rows>=Math.floor(h*.22))return 0;
-    // True letterbox borders are straight and lead into picture detail along
-    // most of their width. Prefer retaining uncertain bars over losing image.
-    let columns=0;
-    for(let x=1;x<w-1;x++){
-      let detail=false;
-      for(let a=rows;a<Math.min(rows+3,h);a++)if(peak(x,reverse?h-1-a:a)>32)detail=true;
-      if(detail)columns++;
-    }
-    return columns/(w-2)>=.75?rows:0;
+    return rows>=2 && rows<Math.floor(h*.22)?rows:0;
   }
   const top=depth(false),bottom=depth(true);
   if(top<2 || bottom<2 || Math.abs(top-bottom)>1)return {x:0,y:0};
+  // Dark films need not be bright immediately below their letterbox border.
+  // Instead require distributed picture detail inside the candidate rectangle.
+  let occupied=0;
+  for(let column=0;column<8;column++){
+    let lit=0,total=0;
+    const left=Math.floor(w*(.1+column*.1)),right=Math.floor(w*(.2+column*.1));
+    for(let y=top;y<h-bottom;y++)for(let x=left;x<right;x++){
+      total++;if(peak(x,y)>32)lit++;
+    }
+    if(total && lit/total>.03)occupied++;
+  }
+  if(occupied<5)return null; // Reject centered logo-only frames.
   return {x:0,y:Math.max(0,Math.min(top,bottom)-1)/h};
 }
 
