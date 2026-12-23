@@ -14,10 +14,10 @@ const style={
  },removeProperty:k=>values.delete(k)
 };
 const player={clientWidth:3440,clientHeight:1440,getBoundingClientRect:()=>({left:0,top:0})};
-const video={style,isConnected:true,videoWidth:1920,videoHeight:1080,closest:()=>player,
+const video={style,removeAttribute:()=>{},isConnected:true,videoWidth:1920,videoHeight:1080,closest:()=>player,
  getBoundingClientRect:()=>({left:0,top:0,width:600,height:340})};
 const context=vm.createContext({v:video,restores:new Map(),appliedStyles:new Map(),lastRect:null,
- surface:null,svg:null,bars:{},candidate:'',votes:0,blocked:false,lastSample:0,probe:{},
+ transition:null,surface:null,svg:null,bars:{},candidate:'',votes:0,blocked:false,lastSample:0,probe:{},
  s:{enabled:false},window:{dispatchEvent:()=>{}},Event:class {},
  document:{fullscreenElement:{contains:()=>true}},getComputedStyle:()=>({position:'absolute'})});
 vm.runInContext(helpers,context);
@@ -50,3 +50,9 @@ style.setProperty('object-view-box','inset(3%)');
 vm.runInContext("styled('object-view-box','inset(10% 0% 10% 0%)');clear()",context);
 assert.equal(style.getPropertyValue('object-view-box'),'inset(3%)');
 console.log('PASS: repeated Original switches remove serialized crop; genuine site changes preserved');
+let stopped=0;
+context.transition={stop:()=>stopped++};
+vm.runInContext('clear()',context);
+assert.equal(stopped,1,'clearing a source cancels its outstanding transition');
+assert.equal(context.transition,null,'old transition cannot survive a source reset');
+console.log('PASS: source reset cancels the previous transition');

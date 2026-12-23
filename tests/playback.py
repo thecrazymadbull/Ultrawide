@@ -65,6 +65,10 @@ def exercise(context, url):
     seek_to(0.5)
     video.evaluate("v=>{v.playbackRate=0.5;return v.play()}")
     try:
+        # A matching screenshot can belong to an in-flight transition. Wait
+        # for the replacement source's actual detector lock before pausing.
+        expect(video).to_have_attribute("data-wideframe-crop-state", "locked", timeout=12000)
+        page.wait_for_function("!document.querySelector('canvas[data-wideframe-morph]')")
         check_pixels(video, after, "first crop on replacement media")
     finally:
         video.evaluate("v=>{v.pause();v.playbackRate=1}")
@@ -72,7 +76,8 @@ def exercise(context, url):
     seek_to(5.5)
     for _ in range(8):
         page.wait_for_timeout(450)
-        assert video.evaluate("v=>v.style.getPropertyValue('object-view-box')") == crop, "dark scene changed a locked crop"
+        actual_crop = video.evaluate("v=>v.style.getPropertyValue('object-view-box')")
+        assert actual_crop == crop, f"dark scene changed a locked crop: {crop!r} -> {actual_crop!r}; state={video.get_attribute('data-wideframe-crop-state')!r}"
     video.evaluate("v=>{v.src='corners.webm';v.load();return v.play()}")
     check_pixels(video, {(100,15):(255,0,0), (540,255):(255,255,0)}, "new source releases crop lock")
     page.reload()

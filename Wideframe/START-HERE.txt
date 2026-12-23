@@ -1,4 +1,4 @@
-WIDEFRAME 2.0.6 | Personal ultrawide video controls
+WIDEFRAME 2.0.7 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.

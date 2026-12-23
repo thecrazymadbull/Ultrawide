@@ -7,7 +7,9 @@
   function newMedia(event){
     cropLocks.delete(event.target);
     if(event.target===v){
-      bars={x:0,y:0};candidate='';votes=0;lastVoteTime=null;lastSample=0;lastRect=null;
+      // Old frame surfaces and transitions belong to the old source, even
+      // when the site reuses the same video element for the next clip.
+      clear();source='';
     }
   }
   document.addEventListener('loadstart',newMedia,true);
@@ -35,6 +37,8 @@
     appliedStyles.set(key,v.style.getPropertyValue(key));
   }
   function clear(){
+    transition?.stop();transition=null;
+    v?.removeAttribute('data-wideframe-crop-state');
     lastRect=null;
     surface?.stop();surface=null;svg?.remove();svg=null;
     rememberSiteStyles();
@@ -238,6 +242,9 @@
     const crop=protectedBar?{...bars,bottom:0}:bars;
     const rect=framing(v,r.width,r.height,s,detect&&(!blocked||lock)?crop:{x:0,y:0});
     lastRect=rect;
+    const currentLock=cropLocks.get(v);
+    v.setAttribute('data-wideframe-crop-state',s.mode==='auto'?
+      (currentLock?(currentLock.bars.y?'locked':'full'):'scanning'):'manual');
     const pct=(a,b)=>Math.max(0,100*a/b)+'%';
     const inset=[pct(rect.y,v.videoHeight),pct(v.videoWidth-rect.w-rect.x,v.videoWidth),pct(v.videoHeight-rect.h-rect.y,v.videoHeight),pct(rect.x,v.videoWidth)];
     styled('object-view-box','inset('+inset.join(' ')+')');
