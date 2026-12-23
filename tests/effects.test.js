@@ -4,8 +4,8 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(new URL('../Wideframe/effects.js', `file://${__filename}`), 'utf8');
 const context = vm.createContext({ document: { hidden: false } });
-vm.runInContext(`${source}\nglobalThis.api={framing,renderSize,RenderBudget,elasticPoint,subtitleInBar};`, context);
-const { framing, renderSize, RenderBudget, elasticPoint, subtitleInBar } = context.api;
+vm.runInContext(`${source}\nglobalThis.api={measureBars,framing,renderSize,RenderBudget,elasticPoint,subtitleInBar};`, context);
+const { measureBars, framing, renderSize, RenderBudget, elasticPoint, subtitleInBar } = context.api;
 
 function close(actual, expected, epsilon = 0.000001) {
   assert.ok(Math.abs(actual - expected) < epsilon, `${actual} != ${expected}`);
@@ -61,3 +61,18 @@ assert.equal(auto.w,1920);
 assert.equal(auto.y,108);
 assert.equal(auto.h,864);
 console.log('PASS: Remove bars only preserves full width despite side detections and saved zoom');
+
+function scene(left,top,right,bottom){
+  const data=new Uint8ClampedArray(120*68*4);
+  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+    const i=(y*120+x)*4;data[i]=255;data[i+1]=165;data[i+3]=255;
+  }
+  return data;
+}
+assert.equal(measureBars(scene(48,27,72,41),120,68),null,'small centered opening logo must not trigger crop');
+assert.equal(measureBars(scene(18,23,102,45),120,68),null,'large black opening margins must not trigger crop');
+const letterbox=measureBars(scene(0,9,120,59),120,68);
+assert.ok(letterbox && letterbox.y>0 && letterbox.y<.2,'normal movie letterbox remains detectable');
+const full=measureBars(scene(0,0,120,68),120,68);
+assert.equal(full.y,0,'full frame stays uncropped after logo intro');
+console.log('PASS: logo intros rejected, normal letterbox accepted, full frame preserved');

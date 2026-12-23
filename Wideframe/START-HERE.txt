@@ -1,4 +1,4 @@
-WIDEFRAME 2.0.2 | Personal ultrawide video controls
+WIDEFRAME 2.0.3 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -19,7 +19,9 @@ original picture in the focused player frame. Reset site restores defaults.
 FRAME
 Auto preserves the complete picture width, ignores saved zoom and pan,
 and looks for symmetric top and bottom near-black bars
-encoded into the picture. It waits for three consistent samples before
+encoded into the picture. Logo-only openings and uncertain dark frames are
+ignored; automatic bands are limited to 22% per edge and must surround
+picture detail spread across most of the width. It waits for three consistent samples before
 changing the crop. Once confirmed, the crop stays fixed for the current
 video, including during dark scenes, fades and seeks. A new video is
 measured separately. Use Scan for black bars again to recalibrate the

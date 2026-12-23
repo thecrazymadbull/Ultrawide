@@ -70,9 +70,26 @@
     return Array.from(root.querySelectorAll('video')).concat(
       root.shadowRoot ? Array.from(root.shadowRoot.querySelectorAll('video')) : []);
   }
+  function viewerVideos(root){
+    return videosIn(root).filter(video=>{
+      const r=video.getBoundingClientRect(),style=getComputedStyle(video);
+      if(!video.videoWidth || r.width<80 || r.height<45 || style.visibility==='hidden' || style.display==='none')return false;
+      // Descendants in an obscured feed or another carousel slide do not make
+      // the foreground image viewer a video viewer.
+      for(const [u,t] of [[.5,.5],[.3,.4],[.7,.6]]){
+        const x=Math.max(0,Math.min(innerWidth-1,r.left+r.width*u));
+        const y=Math.max(0,Math.min(innerHeight-1,r.top+r.height*t));
+        const hit=document.elementsFromPoint(x,y).find(el=>el!==switcher &&
+          !el.matches('canvas[aria-hidden="true"]'));
+        if(hit===video || hit?.closest('[data-testid="videoPlayer"],[data-testid="videoComponent"]')?.contains(video))return true;
+      }
+      return false;
+    });
+  }
   function viewerRoot(){
+    if(isX && /\/photo\/\d+(?:\/|$)/.test(location.pathname))return null;
     const fs=document.fullscreenElement;
-    if(fs)return videosIn(fs).length?fs:null;
+    if(fs)return (isX?viewerVideos(fs):videosIn(fs)).length?fs:null;
     if(!isX)return null;
     // X can open a viewport-sized media viewer without a Fullscreen API event.
     // Walk from the foreground content so a feed video behind it cannot win.
@@ -86,14 +103,17 @@
         if(el===v && restores.has('position'))continue;
         const modal=el.matches('[role="dialog"],[aria-modal="true"],dialog[open]');
         if(!modal && getComputedStyle(el).position!=='fixed')continue;
-        if(coversViewport(el)&&videosIn(el).length)return el;
+        if(coversViewport(el)){
+          if(viewerVideos(el).length)return el;
+          if(modal)return null;
+        }
       }
     }
     // Some media routes use an ordinary layout container instead of a dialog.
     if(/\/(?:i\/videos?|status\/\d+\/video)(?:\/|$)/.test(location.pathname)){
       for(const hit of stack){
         const wrapper=hit.closest('[data-testid="videoPlayer"],[data-testid="videoComponent"]');
-        if(wrapper&&videosIn(wrapper).length)return wrapper;
+        if(wrapper&&viewerVideos(wrapper).length)return wrapper;
         if(hit.matches('video'))return hit;
       }
     }
@@ -140,6 +160,7 @@
       if(detectBars){
         let next=measureBars(data,120,68);
         if(next && s.mode==='auto')next={x:0,y:next.y};
+        if(!next){votes=0;candidate='';}
         if(next){
           const key=next.x+','+next.y;
           votes=key===candidate?votes+1:1;candidate=key;

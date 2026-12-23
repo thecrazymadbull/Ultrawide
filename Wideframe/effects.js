@@ -23,7 +23,24 @@ function measureBars(p,w,h) {
     const a=depth(vertical,false), b=depth(vertical,true), size=vertical?h:w;
     return Math.abs(a-b)<=size*.045 && Math.min(a,b)>=2?Math.min(a,b)/size:0;
   }
-  return {x:pair(false),y:pair(true)};
+  const result={x:pair(false),y:pair(true)};
+  // A logo on black is not a letterboxed movie. Only accept modest bands
+  // around a picture with visible detail spread across most of its width.
+  if(result.y>.22 || result.x>.22)return null;
+  {
+    let occupied=0;
+    for(let column=0;column<8;column++){
+      let count=0,lit=0;
+      const left=Math.floor(w*(.1+column*.1)),right=Math.floor(w*(.2+column*.1));
+      const top=Math.ceil(h*Math.max(.2,result.y)),bottom=Math.floor(h*Math.min(.8,1-result.y));
+      for(let y=top;y<bottom;y+=2)for(let x=left;x<right;x++){
+        count++;if(bright(x,y))lit++;
+      }
+      if(count && lit/count>.18)occupied++;
+    }
+    if(occupied<6)return null;
+  }
+  return result;
 }
 // Compute the visible source rectangle in intrinsic video pixels.
 function framing(v,w,h,s,bars) {
