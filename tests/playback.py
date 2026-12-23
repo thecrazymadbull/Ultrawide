@@ -24,7 +24,8 @@ def check_pixels(video, expected, description):
             return
         if monotonic() >= deadline:
             crop = video.evaluate("v => getComputedStyle(v).getPropertyValue('object-view-box')")
-            raise AssertionError(f"{description}: {actual}; crop={crop!r}")
+            state = video.evaluate("v=>({time:v.currentTime,paused:v.paused,seeking:v.seeking,ready:v.readyState,source:v.currentSrc})")
+            raise AssertionError(f"{description}: {actual}; crop={crop!r}; media={state!r}")
         sleep(0.2)
 
 
@@ -59,11 +60,14 @@ def exercise(context, url):
 
     video.evaluate("v => {v.src='dark-scene.webm';v.load()}")
     page.wait_for_function("document.querySelector('video').readyState >= 2")
-    # A paused image must not count as three independent frame observations.
-    for time in (0.5, 1.0, 1.5):
-        seek_to(time)
-        page.wait_for_timeout(700)
-    check_pixels(video, after, "first crop on replacement media")
+    # Confirm the replacement source using presented playback frames rather
+    # than counting short sleeps between paused seeks as detector observations.
+    seek_to(0.5)
+    video.evaluate("v=>{v.playbackRate=0.5;return v.play()}")
+    try:
+        check_pixels(video, after, "first crop on replacement media")
+    finally:
+        video.evaluate("v=>{v.pause();v.playbackRate=1}")
     crop = video.evaluate("v=>v.style.getPropertyValue('object-view-box')")
     seek_to(5.5)
     for _ in range(8):
