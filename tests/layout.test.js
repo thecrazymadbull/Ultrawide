@@ -6,7 +6,12 @@ const helpers=source.slice(source.indexOf('  function rememberSiteStyles(){'),so
 const values=new Map([['width',['600px','']],['height',['340px','']]]);
 const style={
  getPropertyValue:k=>values.get(k)?.[0]||'',getPropertyPriority:k=>values.get(k)?.[1]||'',
- setProperty:(k,v,p='')=>values.set(k,[v,p]),removeProperty:k=>values.delete(k)
+ setProperty:(k,v,p='')=>{
+   // Real CSSOM compresses four equal/opposite inset values into shorthand.
+   if(k==='object-view-box' && v==='inset(10% 0% 10% 0%)')v='inset(10% 0%)';
+   if(k==='object-position' && v==='center')v='center center';
+   values.set(k,[v,p]);
+ },removeProperty:k=>values.delete(k)
 };
 const player={clientWidth:3440,clientHeight:1440,getBoundingClientRect:()=>({left:0,top:0})};
 const video={style,isConnected:true,videoWidth:1920,videoHeight:1080,closest:()=>player,
@@ -28,3 +33,20 @@ assert.equal(style.height,'1440px');
 assert.equal(style.left,'440px','fullscreen Original is horizontally centered');
 assert.equal(style.top,'0px');
 console.log('PASS: latest host layout restoration and fullscreen Original sizing/centering');
+
+// Repeat mode changes and property writes: serialization must never turn
+// extension cropping into the native baseline that Original later restores.
+for(let cycle=0;cycle<5;cycle++){
+ vm.runInContext("styled('object-view-box','inset(10% 0% 10% 0%)');styled('object-fit','contain');styled('object-position','center');styled('width','3440px')",context);
+ vm.runInContext("styled('object-view-box','inset(10% 0% 10% 0%)');styled('object-fit','contain');clear()",context);
+ assert.equal(style.getPropertyValue('object-view-box'),'','Original removes the serialized crop');
+ assert.equal(style.getPropertyValue('object-position'),'','Original releases positioning');
+ assert.equal(style.getPropertyValue('object-fit'),'','Original releases framing');
+}
+// A genuine site change must still be restored rather than discarded.
+style.setProperty('object-view-box','inset(2%)');
+vm.runInContext("styled('object-view-box','inset(10% 0% 10% 0%)')",context);
+style.setProperty('object-view-box','inset(3%)');
+vm.runInContext("styled('object-view-box','inset(10% 0% 10% 0%)');clear()",context);
+assert.equal(style.getPropertyValue('object-view-box'),'inset(3%)');
+console.log('PASS: repeated Original switches remove serialized crop; genuine site changes preserved');

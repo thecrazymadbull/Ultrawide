@@ -4,8 +4,8 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(new URL('../Wideframe/effects.js', `file://${__filename}`), 'utf8');
 const context = vm.createContext({ document: { hidden: false } });
-vm.runInContext(`${source}\nglobalThis.api={measureBars,framing,renderSize,RenderBudget,elasticPoint,subtitleInBar};`, context);
-const { measureBars, framing, renderSize, RenderBudget, elasticPoint, subtitleInBar } = context.api;
+vm.runInContext(`${source}\nglobalThis.api={pictureInCrop,measureBars,framing,renderSize,RenderBudget,elasticPoint,subtitleInBar};`, context);
+const { pictureInCrop, measureBars, framing, renderSize, RenderBudget, elasticPoint, subtitleInBar } = context.api;
 
 function close(actual, expected, epsilon = 0.000001) {
   assert.ok(Math.abs(actual - expected) < epsilon, `${actual} != ${expected}`);
@@ -69,10 +69,27 @@ function scene(left,top,right,bottom){
   }
   return data;
 }
-assert.equal(measureBars(scene(48,27,72,41),120,68),null,'small centered opening logo must not trigger crop');
-assert.equal(measureBars(scene(18,23,102,45),120,68),null,'large black opening margins must not trigger crop');
+assert.equal(measureBars(scene(48,27,72,41),120,68).y,0,'small centered opening logo must not trigger crop');
+assert.equal(measureBars(scene(18,23,102,45),120,68).y,0,'large black opening margins must not trigger crop');
 const letterbox=measureBars(scene(0,9,120,59),120,68);
 assert.ok(letterbox && letterbox.y>0 && letterbox.y<.2,'normal movie letterbox remains detectable');
 const full=measureBars(scene(0,0,120,68),120,68);
 assert.equal(full.y,0,'full frame stays uncropped after logo intro');
 console.log('PASS: logo intros rejected, normal letterbox accepted, full frame preserved');
+
+// Sparse highlights in otherwise dark top/bottom scenery are real content.
+const city=scene(0,9,120,59);
+for(let y=0;y<9;y++)for(let x of [8,31,64,103]){
+ for(const row of [y,67-y]){const i=(row*120+x)*4;city[i]=80;city[i+1]=40;}
+}
+assert.equal(measureBars(city,120,68).y,0,'sparse skyline highlights prevent false letterboxing');
+const darkPicture=scene(0,0,120,68);
+for(let y=0;y<68;y++)for(let x=0;x<120;x++){
+ const i=(y*120+x)*4;
+ if(y<9 || y>=59){darkPicture[i]=4+(x%15);darkPicture[i+1]=4;darkPicture[i+2]=4;}
+}
+assert.equal(measureBars(darkPicture,120,68).y,0,'textured dark scenery is not a uniform bar');
+assert.equal(pictureInCrop(scene(0,0,120,68),120,68,.12),true,'new picture detail releases an old crop');
+assert.equal(pictureInCrop(scene(0,9,120,59),120,68,.12),false,'true letterbox keeps its lock');
+assert.equal(pictureInCrop(new Uint8ClampedArray(120*68*4),120,68,.12),false,'darkness cannot change the lock');
+console.log('PASS: dark scenery and sparse highlights preserved; old crop released only by visible detail');

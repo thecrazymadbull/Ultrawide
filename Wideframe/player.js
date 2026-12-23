@@ -2,12 +2,12 @@
   if(window.frameElement?.hasAttribute('data-wideframe-controls'))return;
   const site='site:'+location.hostname;
   let s={...defaults},v=null,restores=new Map(),appliedStyles=new Map(),surface,svg,sharpNode,toneNode;
-  let bars={x:0,y:0},candidate='',votes=0,blocked=false,tint='86,121,190',status='Ready',source='';
+  let bars={x:0,y:0},candidate='',votes=0,lastVoteTime=null,blocked=false,tint='86,121,190',status='Ready',source='';
   const cropLocks=new WeakMap();
   function newMedia(event){
     cropLocks.delete(event.target);
     if(event.target===v){
-      bars={x:0,y:0};candidate='';votes=0;lastSample=0;lastRect=null;
+      bars={x:0,y:0};candidate='';votes=0;lastVoteTime=null;lastSample=0;lastRect=null;
     }
   }
   document.addEventListener('loadstart',newMedia,true);
@@ -28,15 +28,18 @@
   function styled(key,val){
     rememberSiteStyles();
     if(!restores.has(key))restores.set(key,[v.style.getPropertyValue(key),v.style.getPropertyPriority(key)]);
-    appliedStyles.set(key,val);
     if(v.style.getPropertyValue(key)!==val||v.style.getPropertyPriority(key)!=='important')v.style.setProperty(key,val,'important');
+    // CSSOM serializes equivalent values differently (four inset edges can
+    // become two). Track the browser's stored value, never our input string,
+    // or the next update mistakes our own crop for a new site-owned style.
+    appliedStyles.set(key,v.style.getPropertyValue(key));
   }
   function clear(){
     lastRect=null;
     surface?.stop();surface=null;svg?.remove();svg=null;
     rememberSiteStyles();
     if(v)for(const [k,[val,p]] of restores)val?v.style.setProperty(k,val,p):v.style.removeProperty(k);
-    restores.clear();appliedStyles.clear();bars={x:0,y:0};candidate='';votes=0;blocked=false;lastSample=0;probe.width=120;
+    restores.clear();appliedStyles.clear();bars={x:0,y:0};candidate='';votes=0;lastVoteTime=null;blocked=false;lastSample=0;probe.width=120;
   }
   function refreshOriginalLayout(){
     if(s.enabled || !v?.isConnected)return;
@@ -147,17 +150,29 @@
   function rescan(){
     if(!v || !s.enabled || s.mode!=='auto')return;
     cropLocks.delete(v);
-    votes=0;candidate='';lastSample=0;
+    votes=0;lastVoteTime=null;candidate='';lastSample=0;
     status='Scanning this video again';
     update(true);
   }
-  function sample(detectBars,checkText){
+  function sample(detectBars,checkText,verifyLock){
     if(blocked||v.readyState<2)return;
     if(v.mediaKeys){blocked=true;return;}
     try{
       pixels.drawImage(v,0,0,120,68);
       const data=pixels.getImageData(0,0,120,68).data;
-      if(detectBars){
+      if(verifyLock){
+        const lock=cropLocks.get(v);
+        if(lock && lock.checkedTime!==v.currentTime){
+          lock.checkedTime=v.currentTime;
+          lock.conflicts=pictureInCrop(data,120,68,lock.bars.y)?(lock.conflicts||0)+1:0;
+          if(lock.conflicts>=3){
+            // Return to the complete image and keep it there for this source.
+            lock.bars={x:0,y:0};bars=lock.bars;lock.protect=false;
+          }
+        }
+      }
+      if(detectBars && !v.seeking && (lastVoteTime===null || Math.abs(v.currentTime-lastVoteTime)>=.25)){
+        lastVoteTime=v.currentTime;
         let next=measureBars(data,120,68);
         if(next && s.mode==='auto')next={x:0,y:next.y};
         if(!next){votes=0;candidate='';}
@@ -209,9 +224,10 @@
     }
     if(lock)bars=lock.bars;
     const detectBars=detect&&!lock;
+    const verifyLock=lock?.bars.y>0;
     const checkText=s.subtitles&&lock?.bars.y>0&&!lock.protect;
-    const processing=detectBars||checkText||s.glow||s.mode==='elastic'||s.smooth;
-    if(processing&&performance.now()-lastSample>450){sample(detectBars,checkText);lastSample=performance.now();}
+    const processing=detectBars||checkText||verifyLock||s.glow||s.mode==='elastic'||s.smooth;
+    if(processing&&performance.now()-lastSample>450){sample(detectBars,checkText,verifyLock);lastSample=performance.now();}
     const protectedBar=s.subtitles&&lock?.protect;
     const crop=protectedBar?{...bars,bottom:0}:bars;
     const rect=framing(v,r.width,r.height,s,detect&&(!blocked||lock)?crop:{x:0,y:0});
@@ -244,7 +260,7 @@
       transition?.stop();
       beginMotion(v,from,liveShape(v,rect,s,!!surface),!blocked&&!v.mediaKeys);
     }
-    status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Crop locked for this video':'Full picture · scanning for encoded bars'):'Framing active';
+    status=s.mode==='elastic'&&!canDraw?'Elastic unavailable · using uniform stretch':blocked?'Frame access restricted · manual framing available':wantsSurface&&!canDraw?'Native fullscreen · basic framing active':s.mode==='auto'?(bars.x||bars.y?'Crop locked for this video':'Full picture'):'Framing active';
     if(protectedBar)status='Locked · lower subtitle area preserved';
     else if(s.mode==='auto'&&!blocked&&!cropLocks.has(v))status='Scanning for black bars';
     if(surface)status+=' · '+surface.canvas.width+' × '+surface.canvas.height;

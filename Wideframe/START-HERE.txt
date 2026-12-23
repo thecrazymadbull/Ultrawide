@@ -1,4 +1,4 @@
-WIDEFRAME 2.0.3 | Personal ultrawide video controls
+WIDEFRAME 2.0.5 | Personal ultrawide video controls
 
 INSTALL ON WINDOWS
 1. Extract the ZIP to a folder you intend to keep.
@@ -17,19 +17,17 @@ The settings are remembered per video host. Alt+Shift+Z toggles the
 original picture in the focused player frame. Reset site restores defaults.
 
 FRAME
-Auto preserves the complete picture width, ignores saved zoom and pan,
-and looks for symmetric top and bottom near-black bars
-encoded into the picture. Logo-only openings and uncertain dark frames are
-ignored; automatic bands are limited to 22% per edge and must surround
-picture detail spread across most of the width. It waits for three consistent samples before
-changing the crop. Once confirmed, the crop stays fixed for the current
-video, including during dark scenes, fades and seeks. A new video is
-measured separately. Use Scan for black bars again to recalibrate the
-current video after a source or scene change.
-Protect burned-in subtitles checks the lower encoded bar for subtitle-like
-strokes. When found, it keeps the lower bar visible while preserving the
-confirmed top crop. The detector is a visual heuristic, so check the picture
-after enabling it on videos with graphics near the bottom.
+Auto preserves the complete picture width and ignores saved zoom and pan.
+It removes only paired, uniform near-black top/bottom bands with a clear
+picture boundary across most of the width. Uncertain dark scenery is left
+intact, so some videos may retain bars. Three distinct playback positions
+must confirm the crop; pausing on one frame cannot lock a new crop.
+Once confirmed, darker scenes never increase the crop. If three later frames
+show visible picture detail inside the removed area, the crop is released
+and the full picture remains visible for that video. A new source is measured
+separately. Use Scan for black bars again to recalibrate manually.
+Protect burned-in subtitles preserves the lower bar when subtitle-like
+strokes are detected.
 Fill screen detects bars and also crops the picture to fit the player.
 In fullscreen, move your pointer to reveal the framing menu at the upper right.
 Zoom to fill covers the whole player by cropping. Elastic stretch has an

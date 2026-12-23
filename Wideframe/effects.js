@@ -1,47 +1,47 @@
-// Trim only paired, nearly symmetric bands around a sufficiently bright picture.
+// Crop only uniform near-black edge rows with a clear, wide picture boundary.
+// Dark scenery and sparse highlights are picture content, not encoded bars.
 function measureBars(p,w,h) {
-  function bright(x,y) {
-    const i=4*(y*w+x);
-    return Math.max(p[i],p[i+1],p[i+2])>28;
-  }
-  function depth(vertical,reverse) {
-    const main=vertical?h:w, cross=vertical?w:h;
-    for(let a=0;a<main*.35;a++){
-      let lit=0,count=0;
-      for(let b=Math.floor(cross*.12);b<cross*.88;b+=2){
-        const t=reverse?main-1-a:a;
-        lit+=vertical?bright(b,t):bright(t,b);count++;
-      }
-      if(lit/count>.10)return a;
+  const peak=(x,y)=>{const i=4*(y*w+x);return Math.max(p[i],p[i+1],p[i+2]);};
+  function depth(reverse){
+    let rows=0;
+    for(let a=0;a<Math.floor(h*.22);a++){
+      const y=reverse?h-1-a:a;
+      let lo=255,hi=0;
+      for(let x=1;x<w-1;x++){const value=peak(x,y);lo=Math.min(lo,value);hi=Math.max(hi,value);}
+      // Even a small highlight is evidence that this row contains real image.
+      if(hi>16 || hi-lo>6)break;
+      rows++;
     }
-    return 0;
-  }
-  let lit=0;
-  for(let y=h>>2;y<h*.75;y+=2)for(let x=w>>2;x<w*.75;x+=2)lit+=bright(x,y);
-  if(lit<w*h*.005)return null;
-  function pair(vertical){
-    const a=depth(vertical,false), b=depth(vertical,true), size=vertical?h:w;
-    return Math.abs(a-b)<=size*.045 && Math.min(a,b)>=2?Math.min(a,b)/size:0;
-  }
-  const result={x:pair(false),y:pair(true)};
-  // A logo on black is not a letterboxed movie. Only accept modest bands
-  // around a picture with visible detail spread across most of its width.
-  if(result.y>.22 || result.x>.22)return null;
-  {
-    let occupied=0;
-    for(let column=0;column<8;column++){
-      let count=0,lit=0;
-      const left=Math.floor(w*(.1+column*.1)),right=Math.floor(w*(.2+column*.1));
-      const top=Math.ceil(h*Math.max(.2,result.y)),bottom=Math.floor(h*Math.min(.8,1-result.y));
-      for(let y=top;y<bottom;y+=2)for(let x=left;x<right;x++){
-        count++;if(bright(x,y))lit++;
-      }
-      if(count && lit/count>.18)occupied++;
+    if(rows<2 || rows>=Math.floor(h*.22))return 0;
+    // True letterbox borders are straight and lead into picture detail along
+    // most of their width. Prefer retaining uncertain bars over losing image.
+    let columns=0;
+    for(let x=1;x<w-1;x++){
+      let detail=false;
+      for(let a=rows;a<Math.min(rows+3,h);a++)if(peak(x,reverse?h-1-a:a)>32)detail=true;
+      if(detail)columns++;
     }
-    if(occupied<6)return null;
+    return columns/(w-2)>=.75?rows:0;
   }
-  return result;
+  const top=depth(false),bottom=depth(true);
+  if(top<2 || bottom<2 || Math.abs(top-bottom)>1)return {x:0,y:0};
+  return {x:0,y:Math.max(0,Math.min(top,bottom)-1)/h};
 }
+
+// Positive picture detail in a previously removed area can release a bad lock.
+// Darkness can never increase a locked crop.
+function pictureInCrop(data,w,h,bar){
+  const rows=Math.max(0,Math.floor(bar*h)-1);
+  let lit=0,total=0;
+  for(let y=0;y<rows;y++)for(let x=1;x<w-1;x++){
+    for(const row of [y,h-1-y]){
+      const i=(row*w+x)*4;total++;
+      if(Math.max(data[i],data[i+1],data[i+2])>40)lit++;
+    }
+  }
+  return total>0 && lit/total>.025;
+}
+
 // Compute the visible source rectangle in intrinsic video pixels.
 function framing(v,w,h,s,bars) {
   const vw=v.videoWidth,vh=v.videoHeight;

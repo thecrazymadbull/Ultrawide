@@ -59,8 +59,10 @@ def exercise(context, url):
 
     video.evaluate("v => {v.src='dark-scene.webm';v.load()}")
     page.wait_for_function("document.querySelector('video').readyState >= 2")
-    seek_to(0.5)
-    page.wait_for_timeout(2300)  # Allow three detector samples on the bright scene.
+    # A paused image must not count as three independent frame observations.
+    for time in (0.5, 1.0, 1.5):
+        seek_to(time)
+        page.wait_for_timeout(700)
     check_pixels(video, after, "first crop on replacement media")
     crop = video.evaluate("v=>v.style.getPropertyValue('object-view-box')")
     seek_to(5.5)
@@ -73,6 +75,8 @@ def exercise(context, url):
     check_pixels(video, after, "remember Auto after reload")
     page.keyboard.press("Alt+Shift+KeyZ")
     check_pixels(video, before, "restore original framing")
+    assert video.evaluate("v=>v.style.getPropertyValue('object-view-box')") == "", "Original retained Wideframe's crop after CSS serialization"
+
 
     page.goto(url + "?corners")
     markers = {(100, 15): (255, 0, 0), (540, 15): (0, 255, 0),
@@ -106,6 +110,8 @@ def exercise(context, url):
     page.get_by_role("button", name="Original", exact=True).click()
     page.evaluate("document.exitFullscreen()")
     check_pixels(video, markers, "fullscreen Original restores corners")
+    assert video.evaluate("v=>v.style.getPropertyValue('object-view-box')") == "", "fullscreen Original retained a crop style"
+
     page.get_by_role("button", name="Fullscreen").click()
     page.get_by_role("button", name="Remove black bars only", exact=True).click()
     page.evaluate("document.exitFullscreen()")
